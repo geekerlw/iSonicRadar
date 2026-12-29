@@ -9,6 +9,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+
 jobs:
   publish-windows:
     name: Build & Publish Windows x64 Installer
@@ -21,13 +28,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
 
       - name: Install frontend dependencies
         run: npm ci
@@ -61,3 +64,8 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: --bundles nsis,msi
+
+      - name: Clean temporary build artifacts
+        if: always()
+        shell: bash
+        run: rm -rf target dist node_modules src-tauri/gen

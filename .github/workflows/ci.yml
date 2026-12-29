@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: ["main"]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+
 jobs:
   check-frontend:
     name: Frontend (TypeScript + Vite)
@@ -15,9 +22,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Clean temporary build artifacts
+        if: always()
+        run: rm -rf dist node_modules
 
   check-rust:
     name: Rust Core & Workspace (${{ matrix.os }})
@@ -31,10 +40,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
       - run: npm ci
       - run: npm run build
       - run: cargo test -p isonic-core --release -- --nocapture
       - run: cargo check --workspace --bins
+      - name: Clean temporary build artifacts
+        if: always()
+        shell: bash
+        run: rm -rf target dist node_modules src-tauri/gen
