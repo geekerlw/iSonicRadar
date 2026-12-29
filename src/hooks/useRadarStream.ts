@@ -30,8 +30,14 @@ const DEFAULT_STATUS: AppStatus = {
     output_device_name: null,
     input_71_device_name: null,
   },
+  overlay_layout: {
+    x: null,
+    y: null,
+    size: 344,
+  },
   active_output_device: null,
   active_input_71_device: null,
+  active_input_71_channels: 0,
   is_recording: false,
   recording_seconds: 0,
   active_replay_name: null,
@@ -241,6 +247,22 @@ export function useRadarStream() {
     setStatus(updated);
   }, []);
 
+  const setOverlaySize = useCallback(async (size: number) => {
+    setStatus((prev) => ({
+      ...prev,
+      overlay_layout: { ...prev.overlay_layout, size },
+    }));
+    if (!isTauriRuntime()) return;
+    const updated = await invoke<AppStatus>("set_overlay_size", { size });
+    setStatus(updated);
+  }, []);
+
+  const centerOverlay = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    const updated = await invoke<AppStatus>("center_overlay");
+    setStatus(updated);
+  }, []);
+
   const refreshDevices = useCallback(async () => {
     if (!isTauriRuntime()) return;
     const [outs, ins] = await invoke<[AudioDeviceInfo[], AudioDeviceInfo[]]>("list_audio_devices");
@@ -267,6 +289,8 @@ export function useRadarStream() {
     toggleOverlay,
     setClickThrough,
     setAutoHideStandby,
+    setOverlaySize,
+    centerOverlay,
     refreshDevices,
   };
 }

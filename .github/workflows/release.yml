@@ -20,6 +20,8 @@ jobs:
   publish-windows:
     name: Build & Publish Windows x64 Installer
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

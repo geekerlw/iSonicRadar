@@ -56,13 +56,21 @@ export interface ReplayBundleInfo {
   channels: number;
 }
 
+export interface OverlayLayout {
+  x: number | null;
+  y: number | null;
+  size: number;
+}
+
 export interface AppStatus {
   provider: ProviderKind;
   sim_state: SimRunState;
   scenario: MockScenario;
   bridge_config: BridgeConfig;
+  overlay_layout: OverlayLayout;
   active_output_device: string | null;
   active_input_71_device: string | null;
+  active_input_71_channels: number;
   is_recording: boolean;
   recording_seconds: number;
   active_replay_name: string | null;

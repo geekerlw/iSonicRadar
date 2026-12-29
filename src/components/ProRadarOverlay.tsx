@@ -6,6 +6,7 @@ interface Props {
   config: OverlayConfig;
   showGroundTruth?: boolean;
   transparentHud?: boolean;
+  forcePreview?: boolean;
   size?: number;
 }
 
@@ -166,6 +167,7 @@ export function ProRadarOverlay({
   config,
   showGroundTruth = false,
   transparentHud = true,
+  forcePreview = false,
   size = 324,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -196,8 +198,9 @@ export function ProRadarOverlay({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, size, size);
 
-    // Silent Standby: stay 100% invisible on transparent HUD / OBS when iRacing is not actively driving!
-    if (transparentHud && (!snapshot || !snapshot.radar_active)) {
+    // Silent Standby: stay 100% invisible on transparent HUD / OBS when iRacing is not actively driving
+    // (unless user temporarily disabled "仅驾驶时展示" to drag & position the HUD layout!)
+    if (transparentHud && !forcePreview && (!snapshot || !snapshot.radar_active)) {
       fadeRef.current = 0.0;
       ctx.restore();
       return;
@@ -469,7 +472,7 @@ export function ProRadarOverlay({
     }
 
     ctx.restore();
-  }, [snapshot, config, showGroundTruth, transparentHud, size]);
+  }, [snapshot, config, showGroundTruth, transparentHud, forcePreview, size]);
 
   return (
     <canvas

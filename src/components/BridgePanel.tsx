@@ -28,6 +28,8 @@ interface Props {
   onToggleOverlay: (v: boolean) => void;
   onSetClickThrough: (v: boolean) => void;
   onSetAutoHideStandby: (v: boolean) => void;
+  onSetOverlaySize: (size: number) => void;
+  onCenterOverlay: () => void;
   onRefreshDevices: () => void;
 }
 
@@ -66,6 +68,8 @@ export function BridgePanel({
   onToggleOverlay,
   onSetClickThrough,
   onSetAutoHideStandby,
+  onSetOverlaySize,
+  onCenterOverlay,
   onRefreshDevices,
 }: Props) {
   const cfg = status.bridge_config;
@@ -91,7 +95,7 @@ export function BridgePanel({
             disabled={!isTauri}
             onClick={() => onToggleOverlay(!status.overlay_visible)}
           >
-            {status.overlay_visible ? "Hide Floating HUD" : "Launch Floating HUD"}
+            {status.overlay_visible ? "Hide HUD" : "Show HUD"}
           </button>
           <button
             className={status.overlay_click_through ? "btn warn-btn" : "btn ghost"}
@@ -100,9 +104,36 @@ export function BridgePanel({
           >
             {status.overlay_click_through ? "🔒 Click-Through" : "🔓 Draggable"}
           </button>
+          <button
+            className="btn ghost"
+            disabled={!isTauri}
+            onClick={onCenterOverlay}
+            title="Center floating HUD on screen"
+          >
+            🎯 Center
+          </button>
         </div>
 
         <div className="field-grid">
+          <label className="field">
+            <span>
+              HUD Size <b>{status.overlay_layout.size}px</b>
+              {status.overlay_layout.x !== null && status.overlay_layout.y !== null && (
+                <span className="muted-txt" style={{ marginLeft: 8 }}>
+                  pos ({status.overlay_layout.x}, {status.overlay_layout.y})
+                </span>
+              )}
+            </span>
+            <input
+              type="range"
+              min={200}
+              max={560}
+              step={8}
+              disabled={!isTauri}
+              value={status.overlay_layout.size}
+              onChange={(e) => onSetOverlaySize(parseInt(e.target.value, 10))}
+            />
+          </label>
           <div className="field">
             <span>Visual Preset</span>
             <div className="seg-group">
@@ -237,6 +268,16 @@ export function BridgePanel({
                 <button className="link-btn" onClick={onRefreshDevices}>
                   Refresh
                 </button>
+              )}
+              {status.active_input_71_channels > 0 && (
+                <span
+                  className={status.active_input_71_channels >= 6 ? "pill ok" : "pill warn"}
+                  style={{ marginLeft: 6 }}
+                >
+                  {status.active_input_71_channels >= 6
+                    ? `${status.active_input_71_channels}ch OK`
+                    : `${status.active_input_71_channels}ch (请在 mmsys.cpl 设为 8ch)`}
+                </span>
               )}
             </span>
             <select

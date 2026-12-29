@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AzimuthPolar } from "./components/AzimuthPolar";
 import { BridgePanel } from "./components/BridgePanel";
 import { ChannelMeters } from "./components/ChannelMeters";
@@ -22,7 +23,19 @@ const STYLE_CYCLE: OverlayStyle[] = ["racehub_pro", "edge_minimal", "sonic_telem
 export function App() {
   const isOverlay = new URLSearchParams(window.location.search).get("view") === "overlay";
   const [showGt, setShowGt] = useState(true);
+  const [hudSize, setHudSize] = useState<number>(() =>
+    Math.max(180, Math.min(window.innerWidth, window.innerHeight) - 8),
+  );
   const { overlayConfig, updateOverlayConfig } = useOverlayConfig();
+
+  useEffect(() => {
+    if (!isOverlay) return;
+    const onResize = () => {
+      setHudSize(Math.max(180, Math.min(window.innerWidth, window.innerHeight) - 8));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [isOverlay]);
 
   const {
     snapshot,
@@ -43,28 +56,40 @@ export function App() {
     toggleOverlay,
     setClickThrough,
     setAutoHideStandby,
+    setOverlaySize,
+    centerOverlay,
     refreshDevices,
   } = useRadarStream();
 
-  // Pure Transparent Floating Radar HUD Window (RaceHub / EdgeOverlay aesthetic)
+  // Pure Transparent Floating Radar HUD Window (freely draggable & dynamically resizable!)
   if (isOverlay) {
-    const isDriving = snapshot?.radar_active ?? false;
+    const forcePreview = !status.auto_hide_when_not_driving;
+    const visibleOnHud = (snapshot?.radar_active ?? false) || forcePreview;
     const cycleStyle = () => {
       const idx = STYLE_CYCLE.indexOf(overlayConfig.style);
       updateOverlayConfig({ style: STYLE_CYCLE[(idx + 1) % STYLE_CYCLE.length] });
     };
 
+    const handleDragMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || status.overlay_click_through) return;
+      if ((e.target as HTMLElement).closest("button")) return;
+      if (isTauri) {
+        getCurrentWindow().startDragging().catch(() => {});
+      }
+    };
+
     return (
-      <div className="overlay-root" data-tauri-drag-region>
+      <div className="overlay-root" data-tauri-drag-region onMouseDown={handleDragMouseDown}>
         <ProRadarOverlay
           snapshot={snapshot}
           config={overlayConfig}
           showGroundTruth={false}
           transparentHud
-          size={332}
+          forcePreview={forcePreview}
+          size={hudSize}
         />
-        {/* Hover-only micro pill (hidden completely when sim is standby/silent) */}
-        {isDriving && (
+        {/* Hover-only micro pill (hidden when silent standby) */}
+        {visibleOnHud && (
           <div className="overlay-hover-bar">
             <button onClick={cycleStyle} title="Switch HUD visual style">
               {overlayConfig.style === "racehub_pro"
@@ -74,7 +99,7 @@ export function App() {
                   : "Sonic Pro"}
             </button>
             <span className="drag-hint" data-tauri-drag-region>
-              ⠿ Drag
+              ⠿ Drag / Resize
             </span>
           </div>
         )}
@@ -249,6 +274,8 @@ export function App() {
             onToggleOverlay={toggleOverlay}
             onSetClickThrough={setClickThrough}
             onSetAutoHideStandby={setAutoHideStandby}
+            onSetOverlaySize={setOverlaySize}
+            onCenterOverlay={centerOverlay}
             onRefreshDevices={refreshDevices}
           />
         </section>
