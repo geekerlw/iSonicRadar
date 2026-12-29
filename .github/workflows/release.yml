@@ -1,0 +1,63 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-windows:
+    name: Build & Publish Windows x64 Installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Rust core tests on Windows
+        run: cargo test -p isonic-core --release -- --nocapture
+
+      - name: Build Tauri Windows Installers (NSIS .exe & MSI) and Publish Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "iSonicRadar v__VERSION__"
+          releaseBody: |
+            ## iSonicRadar v__VERSION__ (Windows x64)
+
+            Download the Windows installer below (`*_x64-setup.exe` or `*_x64_en-US.msi`) to install and test.
+
+            ### Highlights
+            - **Telemetry + 7.1 Spatial Audio Fusion**: 60Hz iRSDK + 360° whitened Capon (MVDR) azimuth estimation + multi-target EKF (~29 µs/tick).
+            - **Integrated 7.1 → 2.0 Audio Bridge**: Captures discrete 8-channel simulation audio from a 7.1 virtual cable and bridges in real time (Standard ITU 2.0 or Binaural 3D + optional Blind-Spot Opponent Boost) to your physical 2.0 headphones.
+            - **RaceHub / EdgeOverlay-Style Circular HUD**: True 1:1 feathered circular transparent overlay with GT3 silhouettes, curved amber/crimson proximity arcs, door overlap band, and click-through lock.
+            - **Silent Standby Outside Driving**: Automatically hides the HUD and pauses audio output when iRacing is closed, in menus, in garage, or in replay.
+            - **One-Click Replay Recorder**: Record synchronized `telemetry.jsonl + 8ch 48kHz WAV` bundles for offline tuning.
+
+            ### Quick Windows Audio Setup
+            1. Keep your normal **2.0 headset** as Windows Default Output (Discord, Spotter, Voice Chat stay untouched).
+            2. Point only iRacing `Options → Sound → Simulation` to a **7.1 Virtual Audio Cable** (48kHz, 7.1 Surround in `mmsys.cpl`).
+            3. In **iSonicRadar**, select the 7.1 virtual cable as **Capture Input**, your 2.0 headset as **Output Device**, switch to **Win Live**, and click **Start 7.1 → 2.0 Audio**.
+          releaseDraft: false
+          prerelease: false
+          args: --bundles nsis,msi

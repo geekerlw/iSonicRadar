@@ -1,0 +1,12 @@
+[package]
+name = "isonic-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+isonic-core = { path = "../isonic-core" }
+cpal.workspace = true
+ringbuf.workspace = true
+thiserror.workspace = true
+log.workspace = true
