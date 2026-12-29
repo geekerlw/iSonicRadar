@@ -7,6 +7,8 @@
 //!   - Graceful full-app shutdown when main window closes (never leaves orphan hidden overlay process)
 //!   - Output device retry backoff (2s) & live capture channel-count telemetry (`8ch` vs `2ch` warning)
 
+mod vbcable;
+
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -766,6 +768,23 @@ fn center_overlay(app: AppHandle, state: State<'_, Arc<SharedState>>) -> AppStat
     state.status.lock().unwrap().clone()
 }
 
+#[tauri::command]
+fn get_vbcable_status(app: AppHandle) -> vbcable::VirtualCableStatus {
+    vbcable::detect_virtual_cable(&app)
+}
+
+#[tauri::command]
+async fn install_virtual_cable(app: AppHandle) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || vbcable::install_virtual_cable(&app))
+        .await
+        .map_err(|e| format!("Installer task error: {e}"))?
+}
+
+#[tauri::command]
+fn open_sound_panel(tab: u8) -> Result<(), String> {
+    vbcable::open_sound_panel(tab)
+}
+
 fn build_shared_state(
     cmd_tx: std::sync::mpsc::Sender<EngineCommand>,
     overlay_visible: bool,
@@ -908,6 +927,9 @@ pub fn run() {
             set_auto_hide_standby,
             set_overlay_size,
             center_overlay,
+            get_vbcable_status,
+            install_virtual_cable,
+            open_sound_panel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running iSonicRadar Tauri application");

@@ -43,6 +43,9 @@ export function App() {
     outputDevices,
     inputDevices,
     recordings,
+    vbcable,
+    vbcableMessage,
+    installingDriver,
     connected,
     transport,
     isTauri,
@@ -59,6 +62,8 @@ export function App() {
     setOverlaySize,
     centerOverlay,
     refreshDevices,
+    installVirtualCable,
+    openSoundPanel,
   } = useRadarStream();
 
   // Pure Transparent Floating Radar HUD Window (freely draggable & dynamically resizable!)
@@ -262,6 +267,9 @@ export function App() {
             outputDevices={outputDevices}
             inputDevices={inputDevices}
             recordings={recordings}
+            vbcable={vbcable}
+            vbcableMessage={vbcableMessage}
+            installingDriver={installingDriver}
             isTauri={isTauri}
             onUpdateBridge={updateBridgeConfig}
             onUpdateOverlayConfig={updateOverlayConfig}
@@ -277,6 +285,8 @@ export function App() {
             onSetOverlaySize={setOverlaySize}
             onCenterOverlay={centerOverlay}
             onRefreshDevices={refreshDevices}
+            onInstallVirtualCable={installVirtualCable}
+            onOpenSoundPanel={openSoundPanel}
           />
         </section>
       </main>

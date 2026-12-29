@@ -9,6 +9,7 @@ import type {
   ProviderKind,
   RadarSnapshot,
   ReplayBundleInfo,
+  VirtualCableStatus,
 } from "../types/radar";
 
 const DEFAULT_WS_URL = "ws://127.0.0.1:17420";
@@ -56,6 +57,9 @@ export function useRadarStream() {
   const [outputDevices, setOutputDevices] = useState<AudioDeviceInfo[]>([]);
   const [inputDevices, setInputDevices] = useState<AudioDeviceInfo[]>([]);
   const [recordings, setRecordings] = useState<ReplayBundleInfo[]>([]);
+  const [vbcable, setVbcable] = useState<VirtualCableStatus | null>(null);
+  const [vbcableMessage, setVbcableMessage] = useState<string | null>(null);
+  const [installingDriver, setInstallingDriver] = useState(false);
   const [connected, setConnected] = useState(false);
   const [transport, setTransport] = useState<"tauri" | "websocket">("tauri");
 
@@ -97,6 +101,12 @@ export function useRadarStream() {
       invoke<ReplayBundleInfo[]>("list_recordings")
         .then((list) => {
           if (!cancelled) setRecordings(list);
+        })
+        .catch(() => {});
+
+      invoke<VirtualCableStatus>("get_vbcable_status")
+        .then((vc) => {
+          if (!cancelled) setVbcable(vc);
         })
         .catch(() => {});
 
@@ -268,6 +278,36 @@ export function useRadarStream() {
     const [outs, ins] = await invoke<[AudioDeviceInfo[], AudioDeviceInfo[]]>("list_audio_devices");
     setOutputDevices(outs);
     setInputDevices(ins);
+    try {
+      const vc = await invoke<VirtualCableStatus>("get_vbcable_status");
+      setVbcable(vc);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const installVirtualCable = useCallback(async () => {
+    if (!isTauriRuntime() || installingDriver) return;
+    setInstallingDriver(true);
+    setVbcableMessage(null);
+    try {
+      const msg = await invoke<string>("install_virtual_cable");
+      setVbcableMessage(msg);
+      await refreshDevices();
+    } catch (err) {
+      setVbcableMessage(String(err));
+    } finally {
+      setInstallingDriver(false);
+    }
+  }, [installingDriver, refreshDevices]);
+
+  const openSoundPanel = useCallback(async (tab: 0 | 1) => {
+    if (!isTauriRuntime()) return;
+    try {
+      await invoke("open_sound_panel", { tab });
+    } catch (err) {
+      setVbcableMessage(String(err));
+    }
   }, []);
 
   return {
@@ -276,6 +316,9 @@ export function useRadarStream() {
     outputDevices,
     inputDevices,
     recordings,
+    vbcable,
+    vbcableMessage,
+    installingDriver,
     connected,
     transport,
     isTauri: isTauriRuntime(),
@@ -292,5 +335,7 @@ export function useRadarStream() {
     setOverlaySize,
     centerOverlay,
     refreshDevices,
+    installVirtualCable,
+    openSoundPanel,
   };
 }

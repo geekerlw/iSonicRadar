@@ -2,6 +2,12 @@ node_modules/
 dist/
 target/
 src-tauri/gen/
+src-tauri/resources/vbcable/*.exe
+src-tauri/resources/vbcable/*.sys
+src-tauri/resources/vbcable/*.cat
+src-tauri/resources/vbcable/*.inf
+src-tauri/resources/vbcable/*.ico
+src-tauri/resources/vbcable/readme.txt
 recordings/
 isonic_settings.json
 promo/

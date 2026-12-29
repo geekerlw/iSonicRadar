@@ -8,6 +8,7 @@ import type {
   OverlayStyle,
   ProviderKind,
   ReplayBundleInfo,
+  VirtualCableStatus,
 } from "../types/radar";
 
 interface Props {
@@ -16,6 +17,9 @@ interface Props {
   outputDevices: AudioDeviceInfo[];
   inputDevices: AudioDeviceInfo[];
   recordings: ReplayBundleInfo[];
+  vbcable: VirtualCableStatus | null;
+  vbcableMessage: string | null;
+  installingDriver: boolean;
   isTauri: boolean;
   onUpdateBridge: (cfg: BridgeConfig) => void;
   onUpdateOverlayConfig: (partial: Partial<OverlayConfig>) => void;
@@ -31,6 +35,8 @@ interface Props {
   onSetOverlaySize: (size: number) => void;
   onCenterOverlay: () => void;
   onRefreshDevices: () => void;
+  onInstallVirtualCable: () => void;
+  onOpenSoundPanel: (tab: 0 | 1) => void;
 }
 
 const SCENARIOS: { id: MockScenario; label: string }[] = [
@@ -56,6 +62,9 @@ export function BridgePanel({
   outputDevices,
   inputDevices,
   recordings,
+  vbcable,
+  vbcableMessage,
+  installingDriver,
   isTauri,
   onUpdateBridge,
   onUpdateOverlayConfig,
@@ -71,6 +80,8 @@ export function BridgePanel({
   onSetOverlaySize,
   onCenterOverlay,
   onRefreshDevices,
+  onInstallVirtualCable,
+  onOpenSoundPanel,
 }: Props) {
   const cfg = status.bridge_config;
 
@@ -342,6 +353,65 @@ export function BridgePanel({
               />
             </label>
           </div>
+
+          {/* Built-in Bundled 7.1 Virtual Cable Driver Manager */}
+          {isTauri && (
+            <div className="driver-box">
+              <div className="driver-head">
+                <span>7.1 虚拟声卡驱动 (VB-CABLE)</span>
+                <span
+                  className={
+                    vbcable?.ready_71
+                      ? "pill ok"
+                      : vbcable?.detected
+                        ? "pill warn"
+                        : "pill"
+                  }
+                >
+                  {vbcable?.ready_71
+                    ? `✓ 就绪 (${vbcable.channels}ch)`
+                    : vbcable?.detected
+                      ? `已安装 (${vbcable.channels}ch · 需设7.1)`
+                      : "未安装"}
+                </span>
+              </div>
+              <div className="bridge-primary-row" style={{ marginBottom: 0 }}>
+                <button
+                  className={vbcable?.detected ? "btn ghost" : "btn primary"}
+                  disabled={!status.windows_live_supported || installingDriver}
+                  onClick={onInstallVirtualCable}
+                  title={
+                    status.windows_live_supported
+                      ? "一键静默安装内置 WHQL 签名 VB-Audio Virtual Cable"
+                      : "仅限 Windows（macOS 请使用 Mock 或 BlackHole）"
+                  }
+                >
+                  {installingDriver
+                    ? "安装中..."
+                    : vbcable?.detected
+                      ? "重装内置虚拟声卡"
+                      : "⚡ 一键安装 7.1 虚拟声卡"}
+                </button>
+                <button
+                  className="btn ghost"
+                  disabled={!status.windows_live_supported}
+                  onClick={() => onOpenSoundPanel(0)}
+                  title="打开 Windows 播放设备面板，将 CABLE Input 配置为 7.1 环绕"
+                >
+                  ⚙ 播放(设7.1)
+                </button>
+                <button
+                  className="btn ghost"
+                  disabled={!status.windows_live_supported}
+                  onClick={() => onOpenSoundPanel(1)}
+                  title="打开 Windows 录制设备面板，将 CABLE Output 设为 8声道 48000Hz"
+                >
+                  ⚙ 录制(设8ch)
+                </button>
+              </div>
+              {vbcableMessage && <div className="hint-line">{vbcableMessage}</div>}
+            </div>
+          )}
         </div>
       </div>
 

@@ -1,0 +1,2 @@
+VB-Audio Virtual Cable (WHQL signed) is downloaded and bundled here automatically
+during Windows release builds (.github/workflows/release.yml).

@@ -18,7 +18,7 @@ env:
 
 jobs:
   publish-windows:
-    name: Build & Publish Windows x64 Installer
+    name: Build & Publish Windows x64 Installer (with Bundled 7.1 VB-CABLE)
     runs-on: windows-latest
     permissions:
       contents: write
@@ -40,6 +40,21 @@ jobs:
       - name: Run Rust core tests on Windows
         run: cargo test -p isonic-core --release -- --nocapture
 
+      - name: Download & Bundle WHQL-Signed VB-CABLE 7.1 Virtual Audio Driver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = "$env:TEMP\VBCABLE_Driver_Pack46.zip"
+          $dest = "src-tauri\resources\vbcable"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Invoke-WebRequest -Uri "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          Remove-Item -Force $zip
+          if (-not (Test-Path "$dest\VBCABLE_Setup_x64.exe")) {
+            throw "VBCABLE_Setup_x64.exe missing after extraction!"
+          }
+          Get-ChildItem $dest | Select-Object Name, Length
+
       - name: Build Tauri Windows Installers (NSIS .exe & MSI) and Publish Release
         uses: tauri-apps/tauri-action@v0
         env:
@@ -48,21 +63,21 @@ jobs:
           tagName: v__VERSION__
           releaseName: "iSonicRadar v__VERSION__"
           releaseBody: |
-            ## iSonicRadar v__VERSION__ (Windows x64)
+            ## iSonicRadar v__VERSION__ (Windows x64 — Bundled 7.1 Virtual Audio Driver)
 
-            Download the Windows installer below (`*_x64-setup.exe` or `*_x64_en-US.msi`) to install and test.
+            Download **`iSonicRadar___VERSION___x64-setup.exe`** (recommended — automatically installs the bundled WHQL-signed **VB-Audio Virtual Cable** 7.1 driver during setup!).
 
-            ### Highlights
-            - **Telemetry + 7.1 Spatial Audio Fusion**: 60Hz iRSDK + 360° whitened Capon (MVDR) azimuth estimation + multi-target EKF (~29 µs/tick).
-            - **Integrated 7.1 → 2.0 Audio Bridge**: Captures discrete 8-channel simulation audio from a 7.1 virtual cable and bridges in real time (Standard ITU 2.0 or Binaural 3D + optional Blind-Spot Opponent Boost) to your physical 2.0 headphones.
-            - **RaceHub / EdgeOverlay-Style Circular HUD**: True 1:1 feathered circular transparent overlay with GT3 silhouettes, curved amber/crimson proximity arcs, door overlap band, and click-through lock.
-            - **Silent Standby Outside Driving**: Automatically hides the HUD and pauses audio output when iRacing is closed, in menus, in garage, or in replay.
-            - **One-Click Replay Recorder**: Record synchronized `telemetry.jsonl + 8ch 48kHz WAV` bundles for offline tuning.
+            ### What's Included
+            - **Bundled 7.1 Virtual Audio Driver (VB-CABLE v46, WHQL Signed, 100% EAC Safe)**: Auto-installed during NSIS setup (and also installable 1-click inside Control Studio).
+            - **Integrated 7.1 → 2.0 Audio Bridge**: Captures discrete 8-channel simulation audio and bridges in real time (Standard ITU 2.0 or Binaural 3D + optional Blind-Spot Opponent Boost) back to your physical 2.0 headphones.
+            - **RaceHub / EdgeOverlay Circular HUD**: Freely draggable, dynamically resizable, layout auto-persisted, with click-through lock & silent standby outside driving.
+            - **Telemetry + 7.1 Spatial Audio Fusion**: 60Hz iRSDK + 360° whitened Capon (MVDR) + multi-target EKF (~29 µs/tick).
 
-            ### Quick Windows Audio Setup
-            1. Keep your normal **2.0 headset** as Windows Default Output (Discord, Spotter, Voice Chat stay untouched).
-            2. Point only iRacing `Options → Sound → Simulation` to a **7.1 Virtual Audio Cable** (48kHz, 7.1 Surround in `mmsys.cpl`).
-            3. In **iSonicRadar**, select the 7.1 virtual cable as **Capture Input**, your 2.0 headset as **Output Device**, switch to **Win Live**, and click **Start 7.1 → 2.0 Audio**.
+            ### Quick 2-Step Setup After Install (Reboot once if newly installing VB-CABLE)
+            1. Click **⚙ 声音面板** inside iSonicRadar:
+               - **Playback (`CABLE Input`)**: Configure Speakers → **7.1 Surround** (keep your physical 2.0 headset as Windows Default!).
+               - **Recording (`CABLE Output`)**: Properties → Advanced → **8 channel, 48000 Hz**.
+            2. In **iRacing → Options → Sound**: set **Simulation** to `CABLE Input` (Spotter & Voice Chat stay on your physical headset).
           releaseDraft: false
           prerelease: false
           args: --bundles nsis,msi
@@ -70,4 +85,4 @@ jobs:
       - name: Clean temporary build artifacts
         if: always()
         shell: bash
-        run: rm -rf target dist node_modules src-tauri/gen
+        run: rm -rf target dist node_modules src-tauri/gen src-tauri/resources/vbcable/*.exe src-tauri/resources/vbcable/*.sys src-tauri/resources/vbcable/*.cat src-tauri/resources/vbcable/*.inf src-tauri/resources/vbcable/*.ico src-tauri/resources/vbcable/readme.txt

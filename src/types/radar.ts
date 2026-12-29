@@ -56,6 +56,14 @@ export interface ReplayBundleInfo {
   channels: number;
 }
 
+export interface VirtualCableStatus {
+  detected: boolean;
+  device_name: string | null;
+  channels: number;
+  ready_71: boolean;
+  bundled_installer_available: boolean;
+}
+
 export interface OverlayLayout {
   x: number | null;
   y: number | null;
