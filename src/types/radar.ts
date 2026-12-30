@@ -62,6 +62,8 @@ export interface VirtualCableStatus {
   channels: number;
   ready_71: boolean;
   bundled_installer_available: boolean;
+  recommended_output: string | null;
+  iracing_bound_to_cable: boolean | null;
 }
 
 export interface OverlayLayout {
@@ -71,6 +73,8 @@ export interface OverlayLayout {
 }
 
 export interface AppStatus {
+  debug_mode: boolean;
+  edit_hotkey: string;
   provider: ProviderKind;
   sim_state: SimRunState;
   scenario: MockScenario;
@@ -86,29 +90,30 @@ export interface AppStatus {
   ws_url: string;
   overlay_visible: boolean;
   overlay_click_through: boolean;
+  overlay_edit_mode: boolean;
   auto_hide_when_not_driving: boolean;
   windows_live_supported: boolean;
   last_error: string | null;
 }
 
-export type OverlayStyle = "edge_minimal" | "racehub_pro" | "sonic_telemetry";
+export type OverlayStyle = "iracing_native";
 
 export interface OverlayConfig {
   style: OverlayStyle;
   range_m: number; // 10, 14, or 20 meters
-  opacity: number; // 0.4 .. 1.0
-  auto_fade: boolean;
+  opacity: number; // 0.2 .. 1.0 (default 0.50 = 50%)
+  auto_fade: boolean; // default true: hidden when no car nearby, expands on approach!
   show_clearance: boolean;
   show_sonic_ring: boolean;
 }
 
 export const DEFAULT_OVERLAY_CONFIG: OverlayConfig = {
-  style: "racehub_pro",
+  style: "iracing_native",
   range_m: 14,
-  opacity: 0.92,
-  auto_fade: false,
+  opacity: 0.5,
+  auto_fade: true,
   show_clearance: true,
-  show_sonic_ring: true,
+  show_sonic_ring: false,
 };
 
 export interface RadarSnapshot {
@@ -136,4 +141,8 @@ export interface RadarSnapshot {
   peaks_deg: number[];
   cars: TrackedCarEstimate[];
   ground_truth: OpponentGroundTruth[];
+  replay_tick: number;
+  replay_total_ticks: number;
+  replay_paused: boolean;
+  replay_speed: number;
 }

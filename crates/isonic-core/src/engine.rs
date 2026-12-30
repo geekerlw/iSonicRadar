@@ -110,9 +110,24 @@ impl RadarEngine {
         self.tracker.reset();
     }
 
+    pub fn seek_replay(&mut self, tick: usize) {
+        self.provider.seek_replay(tick);
+        self.tracker.reset();
+    }
+
+    pub fn set_replay_paused(&mut self, paused: bool) {
+        self.provider.set_replay_paused(paused);
+    }
+
+    pub fn set_replay_speed(&mut self, speed: f32) {
+        self.provider.set_replay_speed(speed);
+    }
+
     /// Run one 60Hz tick: DSP + EKF + 7.1->2.0 Bridge Downmix (+ optional bundle recording).
     /// Automatically stays silent / low-CPU whenever iRacing is disconnected or in menu/garage!
     pub fn step(&mut self) -> TickOutput {
+        let (replay_tick, replay_total_ticks, replay_paused, replay_speed) =
+            self.provider.replay_progress().unwrap_or((0, 0, false, 1.0));
         let p_tick = self.provider.next_tick();
         let sim_state = p_tick.telemetry.sim_run_state();
         let radar_active = sim_state == SimRunState::ActiveDriving;
@@ -131,9 +146,12 @@ impl RadarEngine {
             self.tracker.reset();
 
             let (bridge_stereo_20, bridge_stereo_rms) = match sim_state {
-                SimRunState::Disconnected => (vec![[0.0_f32; 2]; SAMPLES_PER_TICK], [0.0, 0.0]),
-                SimRunState::InMenuOrGarage => {
-                    // Neutral 7.1->2.0 pass-through (zero opponent boost) so menu/replay sound still works if bridged
+                SimRunState::Disconnected if self.provider.kind() != ProviderKind::WindowsLive => {
+                    (vec![[0.0_f32; 2]; SAMPLES_PER_TICK], [0.0, 0.0])
+                }
+                SimRunState::Disconnected | SimRunState::InMenuOrGarage => {
+                    // Always keep clean neutral 7.1->2.0 pass-through active in WindowsLive mode
+                    // (even in iRacing launcher/loading/menu/replay) so running iSonicRadar NEVER mutes game audio!
                     let mut clean_cfg = self.bridge_cfg.clone();
                     clean_cfg.opponent_boost = 0.0;
                     let empty_res: [[f32; NUM_DIR_CHANNELS]; 0] = [];
@@ -170,8 +188,50 @@ impl RadarEngine {
                     peaks_deg: Vec::new(),
                     cars: Vec::new(),
                     ground_truth: Vec::new(),
+                    replay_tick,
+                    replay_total_ticks,
+                    replay_paused,
+                    replay_speed,
                 },
                 bridge_stereo_20,
+            };
+        }
+
+        // While replay is paused, freeze DSP/tracker state and output silent stereo (no audio buzz!)
+        if replay_paused {
+            let proc_us = t0.elapsed().as_micros() as u64;
+            return TickOutput {
+                snapshot: RadarSnapshot {
+                    tick: p_tick.telemetry.tick,
+                    time_s: p_tick.telemetry.time_s,
+                    provider: self.provider.kind(),
+                    sim_state,
+                    session_state: p_tick.telemetry.session_state,
+                    radar_active: true,
+                    scenario_label: p_tick.scenario_label,
+                    calibrated: self.dsp.is_calibrated(),
+                    proc_us,
+                    ego_speed_kph: p_tick.telemetry.ego_speed_mps * 3.6,
+                    ego_rpm: p_tick.telemetry.ego_rpm,
+                    ego_gear: p_tick.telemetry.ego_gear,
+                    ego_yaw_rate: p_tick.telemetry.ego_yaw_rate,
+                    car_left_right: p_tick.telemetry.car_left_right,
+                    curb_artifact_score: 0.0,
+                    acoustic_trust: 1.0,
+                    excess_snr: 0.0,
+                    channel_rms_raw: [0.0; 8],
+                    channel_rms_res: [0.0; 7],
+                    bridge_stereo_rms: [0.0, 0.0],
+                    azimuth_spectrum_72: vec![0.0; 72],
+                    peaks_deg: Vec::new(),
+                    cars: self.tracker.snapshot_cars(),
+                    ground_truth: Vec::new(),
+                    replay_tick,
+                    replay_total_ticks,
+                    replay_paused,
+                    replay_speed,
+                },
+                bridge_stereo_20: vec![[0.0_f32; 2]; SAMPLES_PER_TICK],
             };
         }
 
@@ -218,6 +278,10 @@ impl RadarEngine {
             peaks_deg: audio_feat.peaks_deg,
             cars,
             ground_truth: p_tick.ground_truth,
+            replay_tick,
+            replay_total_ticks,
+            replay_paused,
+            replay_speed,
         };
 
         TickOutput {

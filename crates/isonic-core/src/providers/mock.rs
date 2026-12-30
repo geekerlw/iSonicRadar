@@ -257,6 +257,11 @@ impl DataProvider for MockProvider {
                     ego_throttle: 0.0,
                     ego_gear: 0,
                     ego_yaw_rate: 0.0,
+                    ego_lat_accel: 0.0,
+                    ego_position: 0,
+                    ego_on_pit_road: false,
+                    ego_track_surface_material: 0,
+                    session_flags: 0,
                     lf_shock_vel: 0.0,
                     rf_shock_vel: 0.0,
                     car_left_right: CLR_CLEAR,
@@ -391,6 +396,8 @@ impl DataProvider for MockProvider {
                 lap_dist_pct: pct,
                 rpm,
                 track_surface: 1,
+                position: 0,
+                on_pit_road: false,
             });
 
             let phys_x = opp.dx + 0.5 * curvature * opp.dy * opp.dy;
@@ -499,6 +506,11 @@ impl DataProvider for MockProvider {
                 ego_throttle,
                 ego_gear,
                 ego_yaw_rate,
+                ego_lat_accel: ego_speed * ego_yaw_rate,
+                ego_position: 0,
+                ego_on_pit_road: false,
+                ego_track_surface_material: if curb_env > 0.25 { 13 } else { 1 },
+                session_flags: 0x0004,
                 lf_shock_vel,
                 rf_shock_vel,
                 car_left_right: clr,

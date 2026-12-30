@@ -270,11 +270,25 @@ impl IrSdkMemParser {
         let ego_gear = self.read_scalar_i32(row, "Gear", 0).unwrap_or(0);
         // iRacing YawRate is +CCW (left) in ISO right-handed Z-up; negate to match +right convention
         let ego_yaw_rate = -self.read_scalar_f64(row, "YawRate", 0).unwrap_or(0.0);
+        // iRacing LatAccel is +left in ISO; negate to match +right convention
+        let ego_lat_accel = -self.read_scalar_f64(row, "LatAccel", 0).unwrap_or(0.0);
+        let ego_position = self.read_scalar_i32(row, "PlayerCarPosition", 0).unwrap_or(0);
+        let ego_on_pit_road = self
+            .read_scalar_i32(row, "OnPitRoad", 0)
+            .map(|v| v != 0)
+            .unwrap_or(false);
+        let ego_track_surface_material = self
+            .read_scalar_i32(row, "PlayerTrackSurfaceMaterial", 0)
+            .unwrap_or(0);
+        let session_flags = self
+            .read_scalar_i32(row, "SessionFlags", 0)
+            .map(|v| v as u32)
+            .unwrap_or(0);
         let lf_shock_vel = self.read_scalar_f64(row, "LFshockVel", 0).unwrap_or(0.0);
         let rf_shock_vel = self.read_scalar_f64(row, "RFshockVel", 0).unwrap_or(0.0);
         let car_left_right = self.read_scalar_i32(row, "CarLeftRight", 0).unwrap_or(CLR_CLEAR);
 
-        // Extract all active on-track opponent cars (skipping ego PlayerCarIdx)
+        // Extract all active opponent cars (skipping ego, disconnected, pit stalls, and pit-lane mismatch!)
         let mut opponents = Vec::new();
         let max_cars = self
             .vars
@@ -290,18 +304,29 @@ impl IrSdkMemParser {
             if pct < 0.0 {
                 continue;
             }
-            let surf = self.read_scalar_i32(row, "CarIdxTrackSurface", idx).unwrap_or(1);
+            let surf = self.read_scalar_i32(row, "CarIdxTrackSurface", idx).unwrap_or(3);
             // iRacing irsdk_TrkLoc: -1=NotInWorld, 0=OffTrack, 1=InPitStall, 2=ApproachingPits, 3=OnTrack
-            // Keep OnTrack (3) and OffTrack (0) if close; skip NotInWorld (-1) & InPitStall (1)
             if surf < 0 || surf == 1 {
                 continue;
             }
+            let on_pit_road = self
+                .read_scalar_i32(row, "CarIdxOnPitRoad", idx)
+                .map(|v| v != 0)
+                .unwrap_or(surf == 2);
+            // Exclude pit-lane cars when ego is racing on track (pit wall separates them!)
+            if !ego_on_pit_road && (on_pit_road || surf == 2) {
+                continue;
+            }
             let rpm = self.read_scalar_f64(row, "CarIdxRPM", idx).unwrap_or(0.0).max(0.0);
+            let position = self.read_scalar_i32(row, "CarIdxPosition", idx).unwrap_or(0);
             opponents.push(OpponentTelemetry {
                 car_idx: idx as u8,
                 lap_dist_pct: pct,
                 rpm,
-                track_surface: if surf == 3 { 1 } else { 1 },
+                // Preserve real surface class: 3=OnTrack (mapped >0), 0=OffTrack (mapped 2 so tracker keeps it visible with off-track hint)
+                track_surface: if surf == 0 { 2 } else { 1 },
+                position,
+                on_pit_road,
             });
         }
 
@@ -320,6 +345,11 @@ impl IrSdkMemParser {
             ego_throttle,
             ego_gear,
             ego_yaw_rate,
+            ego_lat_accel,
+            ego_position,
+            ego_on_pit_road,
+            ego_track_surface_material,
+            session_flags,
             lf_shock_vel,
             rf_shock_vel,
             car_left_right,

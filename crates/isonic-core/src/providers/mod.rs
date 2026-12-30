@@ -24,4 +24,11 @@ pub trait DataProvider: Send {
     fn kind(&self) -> ProviderKind;
     fn next_tick(&mut self) -> ProviderTick;
     fn set_mock_scenario(&mut self, _scenario: MockScenario) {}
+    /// Optional replay transport state: (current_tick, total_ticks, paused, speed)
+    fn replay_progress(&self) -> Option<(usize, usize, bool, f32)> {
+        None
+    }
+    fn seek_replay(&mut self, _tick: usize) {}
+    fn set_replay_paused(&mut self, _paused: bool) {}
+    fn set_replay_speed(&mut self, _speed: f32) {}
 }

@@ -26,6 +26,12 @@ pub struct OpponentTelemetry {
     pub lap_dist_pct: f64,
     pub rpm: f64,
     pub track_surface: i32,
+    /// Race/grid position from iRacing `CarIdxPosition` (0 if unavailable in legacy recordings)
+    #[serde(default)]
+    pub position: i32,
+    /// True when opponent is on pit road (`CarIdxOnPitRoad`)
+    #[serde(default)]
+    pub on_pit_road: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +67,21 @@ pub struct TelemetryFrame {
     pub ego_throttle: f64,
     pub ego_gear: i32,
     pub ego_yaw_rate: f64,
+    /// Measured lateral acceleration (m/s^2) from `LatAccel` (0.0 in legacy recordings -> fallback to speed*yaw)
+    #[serde(default)]
+    pub ego_lat_accel: f64,
+    /// Ego race/grid position from `PlayerCarPosition` (0 if unavailable)
+    #[serde(default)]
+    pub ego_position: i32,
+    /// True when ego is on pit road (`OnPitRoad`)
+    #[serde(default)]
+    pub ego_on_pit_road: bool,
+    /// Exact iRacing `PlayerTrackSurfaceMaterial` (13..=16 are rumble strips/curbs!)
+    #[serde(default)]
+    pub ego_track_surface_material: i32,
+    /// iRacing `SessionFlags` bitfield (Green/Yellow/Caution/Blue/Start)
+    #[serde(default)]
+    pub session_flags: u32,
     pub lf_shock_vel: f64,
     pub rf_shock_vel: f64,
     pub car_left_right: i32,
@@ -206,4 +227,17 @@ pub struct RadarSnapshot {
     pub cars: Vec<TrackedCarEstimate>,
     /// Populated only in Mock mode so developers can visually validate Ground Truth vs EKF
     pub ground_truth: Vec<OpponentGroundTruth>,
+    /// Replay transport state (populated when provider == Replay)
+    #[serde(default)]
+    pub replay_tick: usize,
+    #[serde(default)]
+    pub replay_total_ticks: usize,
+    #[serde(default)]
+    pub replay_paused: bool,
+    #[serde(default = "default_replay_speed")]
+    pub replay_speed: f32,
+}
+
+fn default_replay_speed() -> f32 {
+    1.0
 }

@@ -65,19 +65,18 @@ jobs:
           releaseBody: |
             ## iSonicRadar v__VERSION__ (Windows x64 — Bundled 7.1 Virtual Audio Driver)
 
-            Download **`iSonicRadar___VERSION___x64-setup.exe`** (recommended — automatically installs the bundled WHQL-signed **VB-Audio Virtual Cable** 7.1 driver during setup!).
+            Download **`iSonicRadar___VERSION___x64-setup.exe`** (recommended — automatically installs the bundled WHQL-signed **VB-Audio Virtual Cable** driver and pre-configures **7.1 Surround 8ch 48kHz** during setup!).
 
-            ### What's Included
-            - **Bundled 7.1 Virtual Audio Driver (VB-CABLE v46, WHQL Signed, 100% EAC Safe)**: Auto-installed during NSIS setup (and also installable 1-click inside Control Studio).
-            - **Integrated 7.1 → 2.0 Audio Bridge**: Captures discrete 8-channel simulation audio and bridges in real time (Standard ITU 2.0 or Binaural 3D + optional Blind-Spot Opponent Boost) back to your physical 2.0 headphones.
-            - **RaceHub / EdgeOverlay Circular HUD**: Freely draggable, dynamically resizable, layout auto-persisted, with click-through lock & silent standby outside driving.
-            - **Telemetry + 7.1 Spatial Audio Fusion**: 60Hz iRSDK + 360° whitened Capon (MVDR) + multi-target EKF (~29 µs/tick).
+            ### What's New in v__VERSION__
+            - **Native iRacing Transparent HUD**: Zero-backdrop native iRacing radar style (`50%` default opacity), centered at the top of the screen, auto-hiding completely when no cars are nearby or when off-track.
+            - **Direct In-Game Overlay Editing (`Alt+Shift+R`)**: Press `Alt+Shift+R` anytime (or use the Tray Menu) to drag position, scroll-wheel resize, tweak opacity/range, or reset Top-Center right on the HUD; press `Esc` or `Alt+Shift+R` again to lock click-through.
+            - **System Tray Background App**: Launches silently into the Windows System Tray with a redesigned Motorsport Carbon & Titanium preferences window (`右击托盘图标 → 打开设置`). Dev/Replay tools are tucked behind `--debug` / `--replay <path>`.
+            - **Always-On 7.1 → 2.0 Audio Bridge & Auto-Binding**: Enabled by default so game/menu audio is never muted, automatically binding `CABLE Output (8ch)` → your real physical 2.0 headphones while leaving Discord, Spotter, and Voice Chat untouched.
+            - **3-Band High-Frequency Engine DSP + Telemetry-First Tracker**: Tuned against real iRacing 8ch recordings — `0.16s` instant calibration, 2×2 rolling-start formation stability, 2D rigid-body non-overlap solver (`0.0%` overlap), and outside-tire/curb/wall interference guards.
 
-            ### Quick 2-Step Setup After Install (Reboot once if newly installing VB-CABLE)
-            1. Click **⚙ 声音面板** inside iSonicRadar:
-               - **Playback (`CABLE Input`)**: Configure Speakers → **7.1 Surround** (keep your physical 2.0 headset as Windows Default!).
-               - **Recording (`CABLE Output`)**: Properties → Advanced → **8 channel, 48000 Hz**.
-            2. In **iRacing → Options → Sound**: set **Simulation** to `CABLE Input` (Spotter & Voice Chat stay on your physical headset).
+            ### Quick Setup (Reboot once if newly installing VB-CABLE)
+            1. In **iRacing → Options → Sound**: set **Simulation** to `CABLE Input (VB-Audio Virtual Cable)` (keep your physical 2.0 headset as Windows Default so Spotter & Voice Chat stay untouched).
+            2. Launch **iSonicRadar** — it runs quietly in the System Tray with 7.1 → 2.0 audio bridging active automatically. Right-click the tray icon to open Settings or press `Alt+Shift+R` to position the HUD.
           releaseDraft: false
           prerelease: false
           args: --bundles nsis,msi

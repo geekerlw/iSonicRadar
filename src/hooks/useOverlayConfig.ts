@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { DEFAULT_OVERLAY_CONFIG, type OverlayConfig } from "../types/radar";
 
-const STORAGE_KEY = "isonic_overlay_config_v1";
+const STORAGE_KEY = "isonic_overlay_config_v2";
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

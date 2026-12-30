@@ -1,6 +1,6 @@
 {
   "name": "isonic-radar",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
+    "tauri:debug": "ISONIC_DEBUG=1 tauri dev",
     "tauri:build": "tauri build"
   },
   "dependencies": {

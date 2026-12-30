@@ -5,7 +5,6 @@ import type {
   DownmixMode,
   MockScenario,
   OverlayConfig,
-  OverlayStyle,
   ProviderKind,
   ReplayBundleInfo,
   VirtualCableStatus,
@@ -48,12 +47,6 @@ const SCENARIOS: { id: MockScenario; label: string }[] = [
   { id: "curb_disturbance", label: "3. Curb Strike" },
   { id: "right_corner_battle", label: "4. Right Corner" },
   { id: "three_wide_battle", label: "5. 3-Wide" },
-];
-
-const STYLES: { id: OverlayStyle; label: string }[] = [
-  { id: "edge_minimal", label: "Edge Minimal" },
-  { id: "racehub_pro", label: "RaceHub Pro" },
-  { id: "sonic_telemetry", label: "Sonic Pro" },
 ];
 
 export function BridgePanel({
@@ -145,20 +138,6 @@ export function BridgePanel({
               onChange={(e) => onSetOverlaySize(parseInt(e.target.value, 10))}
             />
           </label>
-          <div className="field">
-            <span>Visual Preset</span>
-            <div className="seg-group">
-              {STYLES.map((st) => (
-                <button
-                  key={st.id}
-                  className={overlayConfig.style === st.id ? "seg active" : "seg"}
-                  onClick={() => onUpdateOverlayConfig({ style: st.id })}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-          </div>
 
           <div className="slider-pair">
             <div className="field">

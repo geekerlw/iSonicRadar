@@ -28,6 +28,9 @@ pub struct ReplayProvider {
     telemetry: Vec<TelemetryFrame>,
     audio_71: Vec<[f32; NUM_CHANNELS_71]>,
     cursor: usize,
+    paused: bool,
+    speed: f32,
+    frac_accum: f32,
     bundle_name: String,
 }
 
@@ -80,7 +83,8 @@ impl ReplayProvider {
         }
 
         let bundle_name = telemetry_jsonl
-            .file_stem()
+            .parent()
+            .and_then(|p| p.file_name())
             .and_then(|s| s.to_str())
             .unwrap_or("recorded_replay")
             .to_string();
@@ -89,6 +93,9 @@ impl ReplayProvider {
             telemetry,
             audio_71,
             cursor: 0,
+            paused: false,
+            speed: 1.0,
+            frac_accum: 0.0,
             bundle_name,
         })
     }
@@ -99,16 +106,45 @@ impl DataProvider for ReplayProvider {
         ProviderKind::Replay
     }
 
-    fn next_tick(&mut self) -> ProviderTick {
-        let idx = self.cursor % self.telemetry.len();
-        let telem = self.telemetry[idx].clone();
-        let s0 = idx * SAMPLES_PER_TICK;
-        let mut block = vec![[0.0_f32; NUM_CHANNELS_71]; SAMPLES_PER_TICK];
-        if s0 < self.audio_71.len() {
-            let copy_len = SAMPLES_PER_TICK.min(self.audio_71.len() - s0);
-            block[..copy_len].copy_from_slice(&self.audio_71[s0..s0 + copy_len]);
+    fn replay_progress(&self) -> Option<(usize, usize, bool, f32)> {
+        Some((self.cursor, self.telemetry.len(), self.paused, self.speed))
+    }
+
+    fn seek_replay(&mut self, tick: usize) {
+        if !self.telemetry.is_empty() {
+            self.cursor = tick.min(self.telemetry.len() - 1);
+            self.frac_accum = 0.0;
         }
-        self.cursor = (self.cursor + 1) % self.telemetry.len();
+    }
+
+    fn set_replay_paused(&mut self, paused: bool) {
+        self.paused = paused;
+        self.frac_accum = 0.0;
+    }
+
+    fn set_replay_speed(&mut self, speed: f32) {
+        self.speed = speed.clamp(0.25, 8.0);
+    }
+
+    fn next_tick(&mut self) -> ProviderTick {
+        let len = self.telemetry.len();
+        let idx = self.cursor % len;
+        let telem = self.telemetry[idx].clone();
+        let mut block = vec![[0.0_f32; NUM_CHANNELS_71]; SAMPLES_PER_TICK];
+
+        if !self.paused {
+            let s0 = idx * SAMPLES_PER_TICK;
+            if s0 < self.audio_71.len() {
+                let copy_len = SAMPLES_PER_TICK.min(self.audio_71.len() - s0);
+                block[..copy_len].copy_from_slice(&self.audio_71[s0..s0 + copy_len]);
+            }
+            self.frac_accum += self.speed;
+            let advance = self.frac_accum.floor() as usize;
+            self.frac_accum -= advance as f32;
+            if advance > 0 {
+                self.cursor = (self.cursor + advance) % len;
+            }
+        }
 
         ProviderTick {
             telemetry: telem,

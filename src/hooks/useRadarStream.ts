@@ -19,8 +19,10 @@ function isTauriRuntime(): boolean {
 }
 
 const DEFAULT_STATUS: AppStatus = {
-  provider: "mock",
-  sim_state: "active_driving",
+  debug_mode: false,
+  edit_hotkey: "Alt+Shift+R",
+  provider: "windows_live",
+  sim_state: "disconnected",
   scenario: "full_cycle",
   bridge_config: {
     enabled: true,
@@ -34,7 +36,7 @@ const DEFAULT_STATUS: AppStatus = {
   overlay_layout: {
     x: null,
     y: null,
-    size: 344,
+    size: 320,
   },
   active_output_device: null,
   active_input_71_device: null,
@@ -45,7 +47,8 @@ const DEFAULT_STATUS: AppStatus = {
   recordings_dir: "recordings",
   ws_url: DEFAULT_WS_URL,
   overlay_visible: true,
-  overlay_click_through: false,
+  overlay_click_through: true,
+  overlay_edit_mode: false,
   auto_hide_when_not_driving: true,
   windows_live_supported: false,
   last_error: null,
@@ -81,6 +84,7 @@ export function useRadarStream() {
 
     if (inTauri) {
       let unlisten: (() => void) | null = null;
+      let unlistenEdit: (() => void) | null = null;
       let cancelled = false;
 
       invoke<AppStatus>("get_status")
@@ -110,7 +114,6 @@ export function useRadarStream() {
         })
         .catch(() => {});
 
-      // Poll status every 1s while recording or to catch async capture errors
       const poll = window.setInterval(() => {
         invoke<AppStatus>("get_status")
           .then((st) => {
@@ -130,10 +133,25 @@ export function useRadarStream() {
         })
         .catch(() => {});
 
+      listen<boolean>("overlay-edit-mode-changed", (event) => {
+        if (!cancelled) {
+          setStatus((prev) => ({
+            ...prev,
+            overlay_edit_mode: event.payload,
+            overlay_click_through: !event.payload,
+          }));
+        }
+      })
+        .then((fn) => {
+          unlistenEdit = fn;
+        })
+        .catch(() => {});
+
       return () => {
         cancelled = true;
         window.clearInterval(poll);
         if (unlisten) unlisten();
+        if (unlistenEdit) unlistenEdit();
       };
     }
 
@@ -238,6 +256,31 @@ export function useRadarStream() {
     }
   }, []);
 
+  const seekReplay = useCallback(async (tick: number) => {
+    const safeTick = Math.max(0, Math.round(tick));
+    if (isTauriRuntime()) {
+      await invoke("seek_replay", { tick: safeTick });
+    } else if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ cmd: "seek_replay", tick: safeTick }));
+    }
+  }, []);
+
+  const setReplayPaused = useCallback(async (paused: boolean) => {
+    if (isTauriRuntime()) {
+      await invoke("set_replay_paused", { paused });
+    } else if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ cmd: "set_replay_paused", paused }));
+    }
+  }, []);
+
+  const setReplaySpeed = useCallback(async (speed: number) => {
+    if (isTauriRuntime()) {
+      await invoke("set_replay_speed", { speed });
+    } else if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ cmd: "set_replay_speed", speed }));
+    }
+  }, []);
+
   const toggleOverlay = useCallback(async (visible: boolean) => {
     if (!isTauriRuntime()) return;
     const updated = await invoke<AppStatus>("toggle_overlay", { visible });
@@ -247,6 +290,23 @@ export function useRadarStream() {
   const setClickThrough = useCallback(async (enabled: boolean) => {
     if (!isTauriRuntime()) return;
     const updated = await invoke<AppStatus>("set_overlay_click_through", { enabled });
+    setStatus(updated);
+  }, []);
+
+  const setOverlayEditMode = useCallback(async (editing: boolean) => {
+    setStatus((prev) => ({
+      ...prev,
+      overlay_edit_mode: editing,
+      overlay_click_through: !editing,
+    }));
+    if (!isTauriRuntime()) return;
+    const updated = await invoke<AppStatus>("set_overlay_edit_mode", { editing });
+    setStatus(updated);
+  }, []);
+
+  const autoBindAudio = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    const updated = await invoke<AppStatus>("auto_bind_audio");
     setStatus(updated);
   }, []);
 
@@ -328,9 +388,14 @@ export function useRadarStream() {
     resetCalibration,
     toggleRecording,
     loadReplay,
+    seekReplay,
+    setReplayPaused,
+    setReplaySpeed,
     refreshRecordings,
     toggleOverlay,
     setClickThrough,
+    setOverlayEditMode,
+    autoBindAudio,
     setAutoHideStandby,
     setOverlaySize,
     centerOverlay,

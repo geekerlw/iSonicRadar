@@ -9,6 +9,7 @@ src-tauri/resources/vbcable/*.inf
 src-tauri/resources/vbcable/*.ico
 src-tauri/resources/vbcable/readme.txt
 recordings/
+*.zip
 isonic_settings.json
 promo/
 __pycache__/

@@ -1,45 +1,44 @@
 # iSonicRadar
 
-An experimental **iRacing Proximity Radar** fusing **60Hz public telemetry (iRSDK)** with **7.1 spatial audio direction-of-arrival (Capon MVDR)**, built with a **Rust real-time core + React/TypeScript Tauri 2 overlay** and an **integrated 7.1 → 2.0 audio bridge**.
+A lightweight **iRacing Proximity Radar** fusing **60Hz public telemetry (iRSDK)** with **7.1 spatial audio direction-of-arrival**, built with a **Rust real-time core + React/TypeScript Tauri 2 overlay** and an **always-on 7.1 → 2.0 audio bridge**.
 
 ## Key Features
 
-- **Telemetry + 7.1 Spatial Audio Fusion**: Combines iRacing's 60Hz longitudinal telemetry (`CarIdxLapDistPct`, `CarLeftRight`, `YawRate`, `LF/RFshockVel`) with 360° whitened Capon (MVDR) azimuth estimation from discrete 7.1 simulation audio to recover continuous lateral offsets, door-to-door clearance, and early overtake pull-out cues (~2s before spotter overlap).
-- **Integrated 7.1 → 2.0 Audio Bridge**: Captures discrete 8-channel simulation audio from a 7.1 virtual cable, runs ~29 µs/tick DSP + EKF, and downmixes in real time (Standard ITU 2.0 or Binaural Headphone 3D + optional Blind-Spot Opponent Boost) back to your physical 2.0 headphones — leaving Discord, music, Spotter, and Voice Chat completely untouched.
-- **RaceHub / EdgeOverlay-Style Circular HUD**: True 1:1 circular feathered transparent overlay with GT3 top-down silhouettes, curved amber/crimson proximity arcs, door-to-door overlap highlight, 360° sonic ring, and click-through locking.
-- **Silent Standby Outside Driving**: Monitors iRacing's connection heartbeat, `IsOnTrack`, `IsInGarage`, `IsReplayPlaying`, and `SessionState` — automatically hides the floating HUD, skips DSP/EKF, and releases the audio output stream whenever you are not actively driving on track.
-- **Cross-Platform Development & Replay**: Built-in Mock 7.1 simulator (runs natively on macOS & Windows) and one-click synchronized `telemetry.jsonl + 8ch 48kHz WAV` recorder & replay loader.
+- **Native iRacing Transparent HUD**: Zero-backdrop native iRacing radar aesthetic (`50%` default opacity), centered near the top of the screen, automatically fading completely invisible when no cars are nearby or when off-track.
+- **Direct On-Overlay Editing (`Alt+Shift+R`)**: Press `Alt+Shift+R` anytime in-game (or pick **编辑雷达布局** from the System Tray) to drag position, scroll-wheel resize, adjust opacity/range, or reset Top-Center directly on the HUD — then lock back to click-through with `Esc` or `Alt+Shift+R`.
+- **System Tray Background App**: Runs silently in the System Tray on launch. Right-click the tray icon to open the clean Motorsport Carbon & Titanium Settings window, toggle HUD edit mode, or mute/unmute audio. Developer tools (Mock / Recording / Replay scrubber) are hidden behind `--debug` / `--replay <path>`.
+- **Automatic 7.1 Driver Setup & Always-On 7.1 → 2.0 Bridge**: The Windows NSIS installer bundles WHQL-signed **VB-Audio Virtual Cable** and automatically pre-configures Windows CoreAudio endpoints to **7.1 Surround (8ch 48kHz)** plus non-loopback physical headphone auto-binding. The bridge stays alive even in iRacing menus/loading so game audio never cuts out, while Discord, Spotter, and Voice Chat remain completely untouched.
+- **Telemetry-First + 3-Band High-Frequency Engine DSP**: Combines 60Hz iRSDK telemetry (`CarIdxLapDistPct`, `CarLeftRight`, `CarIdxPosition`, `CarIdxTrackSurface`, `LatAccel`, `PlayerTrackSurfaceMaterial`, shock velocity) with 3-band high-frequency spatial audio (`240–1600 / 1600–4200 / 4200–9500 Hz`, `0.16s` zero-warmup calibration), 2×2 rolling-start formation stability, and a 2D rigid-body non-overlap solver (~43 µs/tick).
 - **100% EAC Safe**: Pure external read-only shared memory (`Local\IRSDKMemMapFileName`) and OS-level audio capture — zero DLL injection or hooking.
 
 ## Architecture
 
 ```text
-crates/isonic-core/     Pure Rust DSP (online solo ego calibration, rank-1 ego nulling,
-                        6D whitening, 360° Capon MVDR), Multi-Target EKF, 7.1->2.0 Downmixer,
-                        iRSDK binary shared-memory parser, BundleRecorder, and DataProviders:
-                        - MockProvider (zero-sim macOS/Windows development)
-                        - ReplayProvider (recorded Windows telemetry.jsonl + 7.1 WAV)
-                        - WindowsLiveProvider (native Windows iRSDK + 7.1 capture)
+crates/isonic-core/     Pure Rust 3-band spatial DSP (instant online calibration, coherent
+                        cross-subtraction, inverse-VBAP DOA), telemetry-first EKF & 2D
+                        non-overlap solver, 7.1->2.0 Downmixer, iRSDK shared-memory parser,
+                        BundleRecorder, and DataProviders (Mock / Replay / WindowsLive)
 
 crates/isonic-audio/    Cross-platform audio device enumeration, 8ch 7.1 capture input,
                         and lock-free 2.0 stereo bridge playback (CoreAudio / WASAPI via cpal)
 
-src-tauri/              Tauri 2 desktop shell (Control Studio + Transparent Always-On-Top
-                        Click-Through Overlay HUD) + local WebSocket server (ws://127.0.0.1:17420)
+src-tauri/              Tauri 2 System Tray background shell, native Windows global hotkey
+                        (Alt+Shift+R), automatic VB-CABLE 7.1 setup, click-through Overlay HUD,
+                        and local WebSocket server (ws://127.0.0.1:17420)
 
-src/                    React + TypeScript Control Studio & Circular ProRadarOverlay HUD
+src/                    React + TypeScript Production Settings UI, Debug Studio (`--debug`),
+                        and transparent iRacing Native ProRadarOverlay HUD
 ```
 
 ## Download & Install (Windows)
 
 Download the latest Windows installer (`iSonicRadar_x.y.z_x64-setup.exe` or `.msi`) from the [GitHub Releases](https://github.com/geekerlw/iSonicRadar/releases) page.
 
-### Windows iRacing Audio Setup
-1. Keep your normal **2.0 headphones/DAC** as the Windows Default Playback Device (Discord, Spotify, iRacing Spotter, and Voice Chat stay untouched).
-2. Point **only** iRacing `Options → Sound → Simulation` to a **7.1 Virtual Audio Cable** (e.g., VB-Audio Hi-Fi Cable / VoiceMeeter VAIO configured to **7.1 Surround, 48kHz** in `mmsys.cpl`).
-3. Launch **iSonicRadar**, select your 7.1 virtual cable under **7.1 Virtual Capture Input** and your headset under **2.0 Physical Output Device**.
-4. Switch Provider to **Win Live** and click **🔊 Start 7.1 → 2.0 Audio**. The HUD stays hidden until you click **Drive** and enter the track.
-5. Optionally click **⏺ Record 7.1 + Telemetry** to save a synchronized bundle (`recordings/session_xxx/`) for offline Replay tuning.
+### Windows iRacing Setup
+1. Run `iSonicRadar_x.y.z_x64-setup.exe` (automatically installs VB-CABLE and configures **7.1 Surround, 8ch 48kHz**; reboot once if newly installing the driver).
+2. Keep your physical **2.0 headphones/DAC** as the Windows Default Playback Device.
+3. In **iRacing → Options → Sound**, set **Simulation** to `CABLE Input (VB-Audio Virtual Cable)` (keep Spotter & Voice Chat on your physical headset).
+4. Launch **iSonicRadar** — it runs quietly in the System Tray with 7.1 → 2.0 bridging enabled automatically. Press **`Alt+Shift+R`** on track to position/size the HUD.
 
 ## Local Development (macOS / Windows)
 
@@ -47,8 +46,14 @@ Download the latest Windows installer (`iSonicRadar_x.y.z_x64-setup.exe` or `.ms
 # Install frontend dependencies
 npm install
 
-# Run full Tauri 2 desktop app (Mock 7.1 Sim + CoreAudio/WASAPI bridge + Transparent HUD)
+# Run production tray app locally
 npm run tauri:dev
+
+# Run with Developer / Mock / Replay / Recording Studio enabled
+npm run tauri:debug
+# Or pass flags directly to the binary:
+#   iSonicRadar --debug
+#   iSonicRadar --replay path/to/recordings/session_xxx
 
 # Run Rust core unit & accuracy benchmark tests
 cargo test --workspace --release -- --nocapture
@@ -59,4 +64,4 @@ npm run tauri:build
 
 ## Release Workflow
 
-Pushing a semantic version tag (`v*`, e.g. `v0.1.0`) triggers `.github/workflows/release.yml` on `windows-latest`, which runs tests, builds the Windows x64 NSIS (`.exe`) and WiX (`.msi`) installers via `tauri-apps/tauri-action`, and publishes them automatically to GitHub Releases.
+Pushing a semantic version tag (`v*`, e.g. `v0.3.0`) triggers `.github/workflows/release.yml` on `windows-latest`, which runs tests, bundles the WHQL-signed VB-CABLE driver + 7.1 auto-config script, builds the Windows x64 NSIS (`.exe`) and WiX (`.msi`) installers via `tauri-apps/tauri-action`, and publishes them automatically to GitHub Releases.
