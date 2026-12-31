@@ -68,14 +68,14 @@ jobs:
             Download **`iSonicRadar___VERSION___x64-setup.exe`** (recommended — automatically installs the bundled WHQL-signed **VB-Audio Virtual Cable** driver and pre-configures **7.1 Surround 8ch 48kHz** during setup!).
 
             ### What's New in v__VERSION__
-            - **Native iRacing Transparent HUD**: Zero-backdrop native iRacing radar style (`50%` default opacity), centered at the top of the screen, auto-hiding completely when no cars are nearby or when off-track.
-            - **Direct In-Game Overlay Editing (`Alt+Shift+R`)**: Press `Alt+Shift+R` anytime (or use the Tray Menu) to drag position, scroll-wheel resize, tweak opacity/range, or reset Top-Center right on the HUD; press `Esc` or `Alt+Shift+R` again to lock click-through.
-            - **System Tray Background App**: Launches silently into the Windows System Tray with a redesigned Motorsport Carbon & Titanium preferences window (`右击托盘图标 → 打开设置`). Dev/Replay tools are tucked behind `--debug` / `--replay <path>`.
-            - **Always-On 7.1 → 2.0 Audio Bridge & Auto-Binding**: Enabled by default so game/menu audio is never muted, automatically binding `CABLE Output (8ch)` → your real physical 2.0 headphones while leaving Discord, Spotter, and Voice Chat untouched.
-            - **3-Band High-Frequency Engine DSP + Telemetry-First Tracker**: Tuned against real iRacing 8ch recordings — `0.16s` instant calibration, 2×2 rolling-start formation stability, 2D rigid-body non-overlap solver (`0.0%` overlap), and outside-tire/curb/wall interference guards.
+            - **Empirically Calibrated X3DAudio 7.1 Physics Engine**: Replaced ITU ±30° VBAP and amplitude-based ranging with a measured Microsoft X3DAudio ±45° raised-cosine cardioid model + exact emitter/listener geometry (`y_exhaust = 1.15m`, `x_head = -0.40m` / `0.0m` / `+0.40m` auto-inferred from iRacing YAML) — throttle lifts and gear shifts no longer cause lateral drift.
+            - **3-Band Coherent 7×7 Cross-Spectral DSP**: Regime-conditioned (`Left / Straight / Right`) + hemisphere-gated online Ego baseline covariance crushes LHD cockpit solo false alarms (`~3.1%`), with empirical CFAR adaptation and quiet-channel order-statistic scaling so centered rear cars (`180°`) are never cancelled out.
+            - **3-State IMM (`Left / Center / Right`) Bayesian Tracker**: Decoupled longitudinal EKF + 3 lane-conditioned 2×2 lateral EKFs unify `CarLeftRight`, X3DAudio bearing, Ego IMU weave (`a_lat - v·ψ̇`), and mutual exclusion as Bayesian likelihoods — eliminating hard side-lock traps, single-tick 2m teleports, and pace-lap corner flips (`0` flips, `0.135m` Mock side-by-side MAE, `100%` real-replay `CAR_LEFT` alignment).
+            - **Honest Visual Confidence & Safety Guards**: Unconfirmed distant or ambiguous side cars render softly translucent/dashed without door-gap labels; accidental 2ch stereo capture fallback disables audio lateral inference; `app.ini` check warns if iRacing is not set to **XAudio2 + Surround**.
+            - **Native iRacing Transparent HUD (`Alt+Shift+R`) & Always-On 7.1 → 2.0 Bridge**: Zero-backdrop auto-hiding overlay, System Tray background app, and bundled WHQL-signed VB-CABLE with automatic 8ch 48kHz 7.1 setup.
 
             ### Quick Setup (Reboot once if newly installing VB-CABLE)
-            1. In **iRacing → Options → Sound**: set **Simulation** to `CABLE Input (VB-Audio Virtual Cable)` (keep your physical 2.0 headset as Windows Default so Spotter & Voice Chat stay untouched).
+            1. In **iRacing → Options → Sound**: set **Simulation** to `CABLE Input (VB-Audio Virtual Cable)`, **API** to **XAudio2**, and **Speaker Config** to **Surround** (keep your physical 2.0 headset as Windows Default so Spotter & Voice Chat stay untouched).
             2. Launch **iSonicRadar** — it runs quietly in the System Tray with 7.1 → 2.0 audio bridging active automatically. Right-click the tray icon to open Settings or press `Alt+Shift+R` to position the HUD.
           releaseDraft: false
           prerelease: false
