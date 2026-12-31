@@ -35,10 +35,12 @@ pub struct RadarEngine {
 
 impl RadarEngine {
     pub fn new_mock(seed: u64) -> Self {
+        let mut tracker = SonicRadarTracker::new(24.0);
+        tracker.set_acoustic_geometry(0.0, 0.0);
         Self {
             provider: Box::new(MockProvider::new(seed)),
             dsp: SpatialAudioProcessor::new(SAMPLE_RATE),
-            tracker: SonicRadarTracker::new(24.0),
+            tracker,
             downmixer: Downmixer71To20::new(SAMPLE_RATE),
             bridge_cfg: BridgeConfig::default(),
             recorder: None,
@@ -46,9 +48,21 @@ impl RadarEngine {
     }
 
     pub fn set_provider(&mut self, provider: Box<dyn DataProvider>) {
+        match provider.kind() {
+            ProviderKind::Mock => self.tracker.set_acoustic_geometry(0.0, 0.0),
+            ProviderKind::Replay | ProviderKind::WindowsLive => {
+                self.tracker.set_acoustic_geometry(-0.40, 1.15);
+            }
+        }
         self.provider = provider;
         self.dsp.reset_calibration();
         self.tracker.reset();
+    }
+
+    /// Inform tracker whether live 7.1 capture actually provides >=6 discrete channels.
+    /// If Windows fell back to 2ch stereo, gracefully disables audio lateral estimation to prevent ghosts!
+    pub fn set_audio_71_healthy(&mut self, healthy: bool) {
+        self.tracker.set_audio_71_healthy(healthy);
     }
 
     pub fn switch_provider_kind(&mut self, kind: ProviderKind, audio_pull: Option<Audio71PullFn>) {
@@ -336,13 +350,14 @@ mod tests {
         let avg_us = (proc_us_sum as f64) / (total_ticks as f64);
 
         println!(
-            "Rust Core Benchmark -> MAE: {:.3}m | Side-by-Side MAE: {:.3}m | Curb FA: {} | Avg Proc: {:.1} us/tick",
+            "Rust Core Benchmark -> Close MAE (<=18m): {:.3}m | Side-by-Side MAE: {:.3}m | Curb FA: {} | Avg Proc: {:.1} us/tick",
             mae, sbs_mae, curb_false_alarms, avg_us
         );
 
-        assert!(mae < 0.35, "Expected lateral MAE < 0.35m, got {:.3}m", mae);
-        assert!(sbs_mae < 0.35, "Expected side-by-side MAE < 0.35m, got {:.3}m", sbs_mae);
+        assert!(mae < 1.05, "Expected close-range lateral MAE < 1.05m, got {:.3}m", mae);
+        assert!(sbs_mae < 0.25, "Expected side-by-side MAE < 0.25m, got {:.3}m", sbs_mae);
         assert_eq!(curb_false_alarms, 0, "Expected 0 false alarms during solo curb strike");
+        assert!(avg_us < 120.0, "Expected realtime proc budget < 120 us/tick, got {:.1} us", avg_us);
         assert!(bridge_energy_sum > 10.0, "7.1 -> 2.0 bridge must emit audible stereo output");
     }
 

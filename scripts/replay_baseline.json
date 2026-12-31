@@ -1,0 +1,32 @@
+{
+  "session_1798557958": {
+    "car_overlap": 262,
+    "ego_overlap": 0,
+    "far_wide_pct": -1.0,
+    "flips_pace": 0,
+    "flips_race": 0,
+    "jump_ticks": 0,
+    "lat_p99_mps": 0.0,
+    "left_ekf_pct": -1.0,
+    "left_ticks": 0,
+    "max_jump_m": 0.24,
+    "right_ekf_pct": -1.0,
+    "right_ticks": 0,
+    "solo_fa_pct": -1.0
+  },
+  "session_1798558793": {
+    "car_overlap": 39,
+    "ego_overlap": 3,
+    "far_wide_pct": 1.98,
+    "flips_pace": 0,
+    "flips_race": 0,
+    "jump_ticks": 10,
+    "lat_p99_mps": 6.6,
+    "left_ekf_pct": 100.0,
+    "left_ticks": 907,
+    "max_jump_m": 0.29,
+    "right_ekf_pct": -1.0,
+    "right_ticks": 0,
+    "solo_fa_pct": 3.11
+  }
+}

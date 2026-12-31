@@ -191,7 +191,7 @@ export function ProductionSettings({
             <div className="ps-brand-name">
               iSonic<span>Radar</span>
             </div>
-            <div className="ps-brand-ver">v0.3.0</div>
+            <div className="ps-brand-ver">v0.4.0</div>
           </div>
         </div>
 
@@ -232,12 +232,20 @@ export function ProductionSettings({
               <div className="ps-node">
                 <span className="ps-node-tag">SOURCE</span>
                 <span className="ps-node-title">iRacing 7.1</span>
-                <span className={vbcable?.iracing_bound_to_cable === false ? "ps-node-sub warn" : "ps-node-sub"}>
-                  {vbcable?.iracing_bound_to_cable === true
-                    ? "CABLE Input ✓"
-                    : vbcable?.iracing_bound_to_cable === false
-                      ? "请选 CABLE Input"
-                      : "8ch 空间音频"}
+                <span
+                  className={
+                    vbcable?.iracing_bound_to_cable === false || vbcable?.iracing_surround_ok === false
+                      ? "ps-node-sub warn"
+                      : "ps-node-sub"
+                  }
+                >
+                  {vbcable?.iracing_bound_to_cable === false
+                    ? "请选 CABLE Input"
+                    : vbcable?.iracing_surround_ok === false
+                      ? "请开 XAudio2 + Surround"
+                      : vbcable?.iracing_bound_to_cable === true
+                        ? "CABLE Input ✓"
+                        : "8ch 空间音频"}
                 </span>
               </div>
 

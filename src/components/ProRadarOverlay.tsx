@@ -396,15 +396,23 @@ export function ProRadarOverlay({
         ctx.restore();
       }
 
-      const isDistantTelemetryOnly = car.sigma_x > 1.8 && Math.abs(car.dy) > 5.0;
+      // Honest visual confidence: unconfirmed lateral estimates (distant telemetry-only cars
+      // OR close cars whose side was only guessed without CarLeftRight/audio lock) render
+      // translucent & dashed so the driver never mistakes an estimate for a confirmed lane.
+      const isDistantTelemetryOnly = car.sigma_x > 1.25 && Math.abs(car.dy) > 5.5;
+      const isUnconfirmedClose = car.sigma_x >= 1.20 && !isDistantTelemetryOnly;
+      const isDashed = isDistantTelemetryOnly || isUnconfirmedClose;
       ctx.save();
       if (isDistantTelemetryOnly) {
-        ctx.globalAlpha = 0.65;
+        ctx.globalAlpha = 0.42;
+      } else if (isUnconfirmedClose) {
+        ctx.globalAlpha = 0.62;
       }
-      drawIRacingCar(ctx, px, py, carW, carH, fill, border, false, false, carHeading);
+      drawIRacingCar(ctx, px, py, carW, carH, fill, border, false, isDashed, carHeading);
       ctx.restore();
 
-      if (config.show_clearance && dist < 10.5) {
+      // Only display lateral door-gap meters when truly close & acoustically/telemetry locked!
+      if (config.show_clearance && Math.abs(car.dy) <= 5.2 && car.sigma_x <= 0.85) {
         const doorGap = Math.max(0, Math.abs(car.dx) - 2.0);
         ctx.font = "700 9.5px ui-monospace, SFMono-Regular, monospace";
         ctx.textAlign = "center";

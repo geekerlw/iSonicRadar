@@ -64,6 +64,7 @@ export interface VirtualCableStatus {
   bundled_installer_available: boolean;
   recommended_output: string | null;
   iracing_bound_to_cable: boolean | null;
+  iracing_surround_ok?: boolean | null;
 }
 
 export interface OverlayLayout {

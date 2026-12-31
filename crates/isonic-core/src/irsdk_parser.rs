@@ -127,11 +127,15 @@ pub fn parse_var_headers(mem: &[u8], hdr: &IrSdkHeader) -> HashMap<String, VarHe
     map
 }
 
-/// Extract `TrackLength` (in meters) and `DriverCarIdx` from iRacing SessionInfo YAML
-/// without pulling in a heavy full YAML parser crate.
-pub fn parse_session_yaml_metadata(yaml: &str) -> (f64, i32) {
+/// Extract `TrackLength` (in meters), `DriverCarIdx`, `PaceCarIdx`, and inferred driver head
+/// lateral offset (`ego_head_x_m`: -0.40 LHD tin-top, +0.40 RHD, 0.0 open-wheel/prototype)
+/// from iRacing SessionInfo YAML without pulling in a heavy full YAML parser crate.
+pub fn parse_session_yaml_metadata(yaml: &str) -> (f64, i32, i32, f64) {
     let mut track_len_m = TRACK_LENGTH_M;
     let mut player_car_idx = 0_i32;
+    let mut pace_car_idx = -1_i32;
+    let mut cur_car_idx = -1_i32;
+    let mut ego_car_path = String::new();
 
     for raw_line in yaml.lines() {
         let line = raw_line.trim();
@@ -153,9 +157,55 @@ pub fn parse_session_yaml_metadata(yaml: &str) -> (f64, i32) {
             if let Ok(idx) = rest.trim().parse::<i32>() {
                 player_car_idx = idx;
             }
+        } else if let Some(rest) = line.strip_prefix("PaceCarIdx:") {
+            if let Ok(idx) = rest.trim().parse::<i32>() {
+                pace_car_idx = idx;
+            }
+        } else if let Some(rest) = line.strip_prefix("- CarIdx:") {
+            if let Ok(idx) = rest.trim().parse::<i32>() {
+                cur_car_idx = idx;
+            }
+        } else if let Some(rest) = line.strip_prefix("CarIsPaceCar:") {
+            if rest.trim() == "1" && cur_car_idx >= 0 {
+                pace_car_idx = cur_car_idx;
+            }
+        } else if cur_car_idx == player_car_idx {
+            if let Some(rest) = line.strip_prefix("CarPath:") {
+                ego_car_path = rest.trim().trim_matches('"').to_ascii_lowercase();
+            } else if ego_car_path.is_empty() {
+                if let Some(rest) = line.strip_prefix("CarScreenName:") {
+                    ego_car_path = rest.trim().trim_matches('"').to_ascii_lowercase();
+                }
+            }
         }
     }
-    (track_len_m.max(200.0), player_car_idx)
+
+    let ego_head_x_m = infer_head_offset_x(&ego_car_path);
+    (track_len_m.max(200.0), player_car_idx, pace_car_idx, ego_head_x_m)
+}
+
+fn infer_head_offset_x(car_path_lower: &str) -> f64 {
+    if car_path_lower.is_empty() {
+        return -0.40; // Standard LHD GT/tin-top default
+    }
+    // Center-seat open-wheelers & single-seaters. Prototypes (lmp/gtp/hpd/ligier/radical) have an
+    // offset seat whose side varies by model; 0.0 bounds the worst-case error at 0.40m instead of 0.80m.
+    // Use specific iRacing CarPath tokens to avoid false substring hits (e.g. McLaren MP4-12C GT3).
+    let center_keywords = [
+        "formula", "dallara", "indy", "fiaf4", "fr20", "fr35", "ir01", "ir04",
+        "superformula", "sf23", "ff1600", "rayff", "skipbarber", "radical", "specracer",
+        "usf2000", "pm18", "lotus49", "lotus79", "mercedesw12", "mercedesw13", "mclarenmp430",
+        "ligier", "lmp", "gtp", "hpd",
+    ];
+    if center_keywords.iter().any(|k| car_path_lower.contains(k)) {
+        return 0.0;
+    }
+    // Right-hand-drive tin-tops (Australian Supercars, RHD specials)
+    let rhd_keywords = ["v8sc", "supercar", "holden", "fordfalcon", "commodore", "camarogen3", "mustanggen3"];
+    if rhd_keywords.iter().any(|k| car_path_lower.contains(k)) {
+        return 0.40;
+    }
+    -0.40
 }
 
 /// Stateful reader that caches variable header offsets & YAML metadata across 60Hz ticks.
@@ -165,6 +215,8 @@ pub struct IrSdkMemParser {
     vars: HashMap<String, VarHeader>,
     pub track_length_m: f64,
     pub player_car_idx: i32,
+    pub pace_car_idx: i32,
+    pub ego_head_x_m: f64,
 }
 
 impl IrSdkMemParser {
@@ -175,6 +227,8 @@ impl IrSdkMemParser {
             vars: HashMap::new(),
             track_length_m: TRACK_LENGTH_M,
             player_car_idx: 0,
+            pace_car_idx: -1,
+            ego_head_x_m: -0.40,
         }
     }
 
@@ -226,9 +280,11 @@ impl IrSdkMemParser {
             let slice = &mem[hdr.session_info_offset..hdr.session_info_offset + hdr.session_info_len];
             let nul = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
             let yaml = String::from_utf8_lossy(&slice[..nul]);
-            let (tlen, pidx) = parse_session_yaml_metadata(&yaml);
+            let (tlen, pidx, pace_idx, head_x) = parse_session_yaml_metadata(&yaml);
             self.track_length_m = tlen;
             self.player_car_idx = pidx;
+            self.pace_car_idx = pace_idx;
+            self.ego_head_x_m = head_x;
             self.last_session_update = hdr.session_info_update;
         }
 
@@ -250,7 +306,17 @@ impl IrSdkMemParser {
             .read_scalar_f64(row, "SessionTime", 0)
             .unwrap_or_else(|| (tick_count.max(0) as f64) / tick_rate);
 
-        let ego_lap_dist_pct = self.read_scalar_f64(row, "LapDistPct", 0).unwrap_or(0.0);
+        // Prefer `CarIdxLapDistPct[player_car_idx]` so Ego & opponents share the identical spline/netcode frame;
+        // fallback cleanly to scalar `LapDistPct` if unavailable or invalid.
+        let ego_idx_pct = if self.player_car_idx >= 0 {
+            self.read_scalar_f64(row, "CarIdxLapDistPct", self.player_car_idx as usize)
+                .filter(|&v| (0.0..=1.001).contains(&v))
+        } else {
+            None
+        };
+        let ego_lap_dist_pct = ego_idx_pct
+            .or_else(|| self.read_scalar_f64(row, "LapDistPct", 0))
+            .unwrap_or(0.0);
         let is_on_track = self
             .read_scalar_i32(row, "IsOnTrack", 0)
             .map(|v| v != 0)
@@ -297,11 +363,12 @@ impl IrSdkMemParser {
             .unwrap_or(0);
 
         for idx in 0..max_cars {
-            if idx as i32 == self.player_car_idx {
+            let idx_i32 = idx as i32;
+            if idx_i32 == self.player_car_idx || idx_i32 == self.pace_car_idx {
                 continue;
             }
             let pct = self.read_scalar_f64(row, "CarIdxLapDistPct", idx).unwrap_or(-1.0);
-            if pct < 0.0 {
+            if !(0.0..=1.001).contains(&pct) {
                 continue;
             }
             let surf = self.read_scalar_i32(row, "CarIdxTrackSurface", idx).unwrap_or(3);
@@ -350,6 +417,7 @@ impl IrSdkMemParser {
             ego_on_pit_road,
             ego_track_surface_material,
             session_flags,
+            ego_head_x_m: Some(self.ego_head_x_m),
             lf_shock_vel,
             rf_shock_vel,
             car_left_right,

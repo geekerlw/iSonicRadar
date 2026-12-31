@@ -124,25 +124,9 @@ pub struct MockProvider {
 impl MockProvider {
     pub fn new(seed: u64) -> Self {
         let sr = SAMPLE_RATE as f64;
-        let g_p4 = vbap_71_gains(4.0);
-        let g_m30 = vbap_71_gains(-30.0);
-        let g_p30 = vbap_71_gains(30.0);
-        let g_m135 = vbap_71_gains(-135.0);
-        let g_p135 = vbap_71_gains(135.0);
-        let g_m90 = vbap_71_gains(-90.0);
-        let g_p90 = vbap_71_gains(90.0);
-
-        let mut ego_engine_gains = [0.0_f64; NUM_CHANNELS_71];
-        for ch in 0..NUM_CHANNELS_71 {
-            ego_engine_gains[ch] = 0.55 * g_p4[ch]
-                + 0.22 * g_m30[ch]
-                + 0.20 * g_p30[ch]
-                + 0.14 * g_m135[ch]
-                + 0.14 * g_p135[ch]
-                + 0.08 * g_m90[ch]
-                + 0.08 * g_p90[ch];
-        }
-        ego_engine_gains[3] = 0.65;
+        // Realistic Ego cabin engine distribution matching measured iRacing 7.1 cockpit ratios
+        // (strongest in FC/FL/FR/BL/BR, quieter in SL/SR so side opponents stand out cleanly)
+        let ego_engine_gains = [0.22, 0.21, 0.34, 0.55, 0.16, 0.16, 0.10, 0.10];
 
         Self {
             rng: FastRng::new(seed),
@@ -262,6 +246,7 @@ impl DataProvider for MockProvider {
                     ego_on_pit_road: false,
                     ego_track_surface_material: 0,
                     session_flags: 0,
+                    ego_head_x_m: None,
                     lf_shock_vel: 0.0,
                     rf_shock_vel: 0.0,
                     car_left_right: CLR_CLEAR,
@@ -416,7 +401,7 @@ impl DataProvider for MockProvider {
                 let radial_vel = (dist - prev_d) / dt;
                 let doppler = (SPEED_OF_SOUND / (SPEED_OF_SOUND + radial_vel)).clamp(0.85, 1.18);
                 let d_eff = dist.max(1.6);
-                let atten = 0.24 * (2.6 / (2.6 + (d_eff - 1.6).powf(1.12)));
+                let atten = 0.42 * (2.8 / (2.8 + (d_eff - 1.6).powf(1.08)));
                 let az_deg = phys_x.atan2(phys_y).to_degrees();
                 let gains = vbap_71_gains(az_deg);
                 opp_audio_params.push((opp.car_idx, rpm, doppler, atten, gains));
@@ -511,6 +496,7 @@ impl DataProvider for MockProvider {
                 ego_on_pit_road: false,
                 ego_track_surface_material: if curb_env > 0.25 { 13 } else { 1 },
                 session_flags: 0x0004,
+                ego_head_x_m: None,
                 lf_shock_vel,
                 rf_shock_vel,
                 car_left_right: clr,

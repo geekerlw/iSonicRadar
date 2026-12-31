@@ -62,6 +62,7 @@ impl Downmixer71To20 {
         let itd_side = ((0.00065 * sr).round() as usize).max(1);
         let itd_back = ((0.00046 * sr).round() as usize).max(1);
 
+        let q = std::f64::consts::FRAC_1_SQRT_2;
         Self {
             delay_fl_to_r: DelayLine::new(itd_front + 4),
             delay_fr_to_l: DelayLine::new(itd_front + 4),
@@ -69,10 +70,10 @@ impl Downmixer71To20 {
             delay_sr_to_l: DelayLine::new(itd_side + 4),
             delay_bl_to_r: DelayLine::new(itd_back + 4),
             delay_br_to_l: DelayLine::new(itd_back + 4),
-            shadow_l_to_r: Biquad::lowpass(sr, 2400.0, 0.7071),
-            shadow_r_to_l: Biquad::lowpass(sr, 2400.0, 0.7071),
-            rear_lpf_l: Biquad::lowpass(sr, 4200.0, 0.7071),
-            rear_lpf_r: Biquad::lowpass(sr, 4200.0, 0.7071),
+            shadow_l_to_r: Biquad::lowpass(sr, 2400.0, q),
+            shadow_r_to_l: Biquad::lowpass(sr, 2400.0, q),
+            rear_lpf_l: Biquad::lowpass(sr, 4200.0, q),
+            rear_lpf_r: Biquad::lowpass(sr, 4200.0, q),
             itd_front,
             itd_side,
             itd_back,

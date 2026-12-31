@@ -240,6 +240,7 @@ impl DataProvider for WindowsLiveProvider {
                 ego_on_pit_road: false,
                 ego_track_surface_material: 0,
                 session_flags: 0,
+                ego_head_x_m: None,
                 lf_shock_vel: 0.0,
                 rf_shock_vel: 0.0,
                 car_left_right: CLR_OFF,

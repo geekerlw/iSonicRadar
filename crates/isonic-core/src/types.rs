@@ -82,6 +82,10 @@ pub struct TelemetryFrame {
     /// iRacing `SessionFlags` bitfield (Green/Yellow/Caution/Blue/Start)
     #[serde(default)]
     pub session_flags: u32,
+    /// Inferred driver head lateral offset in meters from SessionInfo YAML (-0.40 LHD, +0.40 RHD,
+    /// 0.0 center seat). `None` when unknown (legacy recordings, Mock) -> tracker uses its default.
+    #[serde(default)]
+    pub ego_head_x_m: Option<f64>,
     pub lf_shock_vel: f64,
     pub rf_shock_vel: f64,
     pub car_left_right: i32,

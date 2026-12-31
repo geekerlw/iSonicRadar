@@ -1,8 +1,11 @@
 //! Comprehensive forensic analyzer for real recorded iRacing Replay bundles.
 //!
 //! Usage:
-//!   cargo run --release -p isonic-core --example analyze_replay -- recordings/session_xxx
+//!   cargo run --release -p isonic-core --example analyze_replay -- recordings/session_xxx [--window 245-268 ...]
+//!
+//! The last line printed is `METRICS {json}` with fixed regression metrics (see `scripts/replay_regress.py`).
 
+use std::collections::HashMap;
 use std::env;
 use std::path::PathBuf;
 
@@ -33,6 +36,22 @@ fn main() {
         .nth(1)
         .expect("Usage: analyze_replay <bundle_dir>");
     let dir = PathBuf::from(&arg);
+    // Optional `--window START-END` (seconds) timeline dumps, repeatable
+    let argv: Vec<String> = env::args().collect();
+    let mut windows: Vec<(f64, f64)> = Vec::new();
+    let mut ai = 2;
+    while ai + 1 < argv.len() {
+        if argv[ai] == "--window" {
+            if let Some((a, b)) = argv[ai + 1].split_once('-') {
+                if let (Ok(a), Ok(b)) = (a.parse::<f64>(), b.parse::<f64>()) {
+                    windows.push((a, b));
+                }
+            }
+            ai += 2;
+        } else {
+            ai += 1;
+        }
+    }
 
     println!("========================================================================");
     println!("  Forensic Analysis of Real iRacing Bundle: {}", dir.display());
@@ -88,6 +107,23 @@ fn main() {
     let mut trust_vals = Vec::new();
     let mut snr_solo = Vec::new();
     let mut snr_battle = Vec::new();
+
+    // Drift, side-flip, & ghost forensics (strictly consecutive ticks so re-entries don't fake teleports!)
+    let mut prev_dx: HashMap<u8, (usize, f64)> = HashMap::new();
+    let mut prev_side: HashMap<u8, (usize, i8)> = HashMap::new();
+    let mut side_flips_race = 0usize;
+    let mut side_flips_pace = 0usize;
+    let mut lat_speeds_race: Vec<f64> = Vec::new();
+    // Single-tick lateral jumps > 0.25m (15 m/s) across ALL session states
+    let mut jump_ticks = 0usize;
+    let mut max_jump_m = 0.0_f64;
+    let mut far_wide_ticks = 0usize;
+    let mut far_total_ticks = 0usize;
+    let mut solo_peak_ticks = 0usize;
+    let mut solo_total_ticks = 0usize;
+    let mut ego_overlap_ticks = 0usize;
+    let mut car_overlap_ticks = 0usize;
+    let mut timeline_samples: Vec<String> = Vec::new();
 
     // Track distinct battle episodes
     let mut prev_clr = CLR_CLEAR;
@@ -173,6 +209,110 @@ fn main() {
         // Run current DSP + EKF
         let feat = dsp.process_frame(&pt.audio_71, tf);
         let cars = tracker.step(tf, &feat);
+        let is_race = tf.session_state == 4;
+
+        let close_cars: Vec<_> = cars.iter().filter(|c| c.dy.abs() <= 16.0).collect();
+        if close_cars.is_empty() && tf.ego_speed_mps > 15.0 {
+            solo_total_ticks += 1;
+            if !feat.peaks_deg.is_empty() {
+                solo_peak_ticks += 1;
+            }
+        }
+        for (idx_a, c) in close_cars.iter().enumerate() {
+            if c.dy.abs() < 4.5 && c.dx.abs() < 1.95 {
+                ego_overlap_ticks += 1;
+                if env::var("ISR_DUMP_OVERLAP").is_ok() {
+                    eprintln!(
+                        "OVL t={:.2}s ss={} clr={} car={} dy={:+.2} dx={:+.2} sig={:.2}",
+                        i as f64 / 60.0, tf.session_state, tf.car_left_right, c.car_idx, c.dy, c.dx, c.sigma_x
+                    );
+                }
+            }
+            for c2 in close_cars.iter().skip(idx_a + 1) {
+                if (c.dy - c2.dy).abs() < 4.5 && (c.dx - c2.dx).abs() < 1.95 {
+                    car_overlap_ticks += 1;
+                    if env::var("ISR_DUMP_CAR_OVERLAP").is_ok() {
+                        eprintln!(
+                            "COVL t={:.2}s ss={} #{}({:+.2},{:+.2}) vs #{}({:+.2},{:+.2})",
+                            i as f64 / 60.0, tf.session_state, c.car_idx, c.dy, c.dx, c2.car_idx, c2.dy, c2.dx
+                        );
+                    }
+                }
+            }
+            if let Some(&(ptick, pdx)) = prev_dx.get(&c.car_idx) {
+                if i == ptick + 1 {
+                    let step = (c.dx - pdx).abs();
+                    if is_race {
+                        lat_speeds_race.push(step * 60.0);
+                    }
+                    max_jump_m = max_jump_m.max(step);
+                    if step > 0.25 {
+                        jump_ticks += 1;
+                        if env::var("ISR_DUMP_JUMPS").is_ok() {
+                            eprintln!(
+                                "JUMP t={:.2}s ss={} clr={} car={} dy={:+.2} dx {:+.2}->{:+.2} sig={:.2} spd={:.1}",
+                                i as f64 / 60.0, tf.session_state, tf.car_left_right, c.car_idx, c.dy, pdx, c.dx, c.sigma_x, tf.ego_speed_mps
+                            );
+                        }
+                    }
+                }
+            }
+            prev_dx.insert(c.car_idx, (i, c.dx));
+            let side: i8 = if c.dx < -1.0 {
+                -1
+            } else if c.dx > 1.0 {
+                1
+            } else {
+                0
+            };
+            if side != 0 {
+                if let Some(&(ptick, ps)) = prev_side.get(&c.car_idx) {
+                    if ps != 0 && ps != side && i <= ptick + 180 {
+                        if is_race {
+                            side_flips_race += 1;
+                        } else {
+                            side_flips_pace += 1;
+                        }
+                    }
+                }
+                prev_side.insert(c.car_idx, (i, side));
+            }
+            if is_race && c.dy.abs() > 6.0 {
+                far_total_ticks += 1;
+                if c.dx.abs() > 2.8 {
+                    far_wide_ticks += 1;
+                }
+            }
+        }
+
+        // Optional `--window` timeline dumps every 0.5s
+        if !windows.is_empty() && i % 30 == 0 && !close_cars.is_empty() {
+            let t = i as f64 / 60.0;
+            if windows.iter().any(|&(a, b)| (a..=b).contains(&t)) {
+                let pks: Vec<String> = feat
+                    .peaks_deg
+                    .iter()
+                    .zip(feat.peaks_snr.iter())
+                    .map(|(d, s)| format!("{:+.0}°({:.1})", d, s))
+                    .collect();
+                let cs: Vec<String> = close_cars
+                    .iter()
+                    .map(|c| {
+                        format!(
+                            "#{}(dy={:+.1},dx={:+.2},sig={:.2})",
+                            c.car_idx, c.dy, c.dx, c.sigma_x
+                        )
+                    })
+                    .collect();
+                timeline_samples.push(format!(
+                    "  t={:5.1}s CLR={} pks=[{}] | {}",
+                    t,
+                    tf.car_left_right,
+                    pks.join(","),
+                    cs.join("  ")
+                ));
+            }
+        }
 
         if feat.calibrated && calibrated_tick.is_none() {
             calibrated_tick = Some(i);
@@ -301,5 +441,61 @@ fn main() {
         "  CAR_RIGHT : total={eval_right_total}, EKF dx>+0.5: {eval_right_correct} ({:.1}%), Audio Peak present: {eval_right_has_peak}, Peak>0° (Right): {eval_right_audio_peak_right} ({:.1}%)",
         100.0 * eval_right_correct as f64 / eval_right_total.max(1) as f64,
         100.0 * eval_right_audio_peak_right as f64 / eval_right_has_peak.max(1) as f64,
+    );
+
+    lat_speeds_race.sort_by(|a, b| a.total_cmp(b));
+    println!("\n--- Drift, Ghost & Stability Forensics ---");
+    println!(
+        "  Solo False Audio Peaks : {}/{} ({:.1}%)",
+        solo_peak_ticks,
+        solo_total_ticks,
+        100.0 * solo_peak_ticks as f64 / solo_total_ticks.max(1) as f64
+    );
+    println!("  Left<->Right Flips(>1m): race={side_flips_race}, pace={side_flips_pace}");
+    println!(
+        "  Racing |ddx/dt| (m/s)  : P50={:.2} P90={:.2} P99={:.2} Max={:.2}",
+        percentile(&lat_speeds_race, 0.5),
+        percentile(&lat_speeds_race, 0.9),
+        percentile(&lat_speeds_race, 0.99),
+        percentile(&lat_speeds_race, 1.0)
+    );
+    println!(
+        "  Far-car(|dy|>6m) >2.8m : {}/{} ({:.1}%)",
+        far_wide_ticks,
+        far_total_ticks,
+        100.0 * far_wide_ticks as f64 / far_total_ticks.max(1) as f64
+    );
+    println!("  Overlap ticks          : Ego={ego_overlap_ticks} | Car-Car={car_overlap_ticks}");
+
+    if !timeline_samples.is_empty() {
+        println!("\n--- Timeline Windows ---");
+        for line in &timeline_samples {
+            println!("{line}");
+        }
+    }
+
+    println!(
+        "  Lateral jumps >0.25m/tick: {jump_ticks} (max {max_jump_m:.2} m)"
+    );
+
+    println!("  Learned CFAR ratios    : {:?}", dsp.cfar_ratios());
+
+    // Fixed regression metrics (consumed by scripts/replay_regress.py)
+    let pct = |a: usize, b: usize| if b == 0 { -1.0 } else { 100.0 * a as f64 / b as f64 };
+    println!(
+        "METRICS {{\"left_ticks\":{},\"left_ekf_pct\":{:.2},\"right_ticks\":{},\"right_ekf_pct\":{:.2},\"solo_fa_pct\":{:.2},\"flips_race\":{},\"flips_pace\":{},\"lat_p99_mps\":{:.3},\"jump_ticks\":{},\"max_jump_m\":{:.3},\"far_wide_pct\":{:.2},\"ego_overlap\":{},\"car_overlap\":{}}}",
+        eval_left_total,
+        pct(eval_left_correct, eval_left_total),
+        eval_right_total,
+        pct(eval_right_correct, eval_right_total),
+        pct(solo_peak_ticks, solo_total_ticks),
+        side_flips_race,
+        side_flips_pace,
+        percentile(&lat_speeds_race, 0.99),
+        jump_ticks,
+        max_jump_m,
+        pct(far_wide_ticks, far_total_ticks),
+        ego_overlap_ticks,
+        car_overlap_ticks,
     );
 }

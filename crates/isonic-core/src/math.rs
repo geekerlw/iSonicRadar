@@ -208,9 +208,10 @@ pub struct BandpassFilter {
 
 impl BandpassFilter {
     pub fn new(sample_rate: f64, low_hz: f64, high_hz: f64) -> Self {
+        let q = std::f64::consts::FRAC_1_SQRT_2;
         Self {
-            hp: Biquad::highpass(sample_rate, low_hz, 0.7071),
-            lp: Biquad::lowpass(sample_rate, high_hz, 0.7071),
+            hp: Biquad::highpass(sample_rate, low_hz, q),
+            lp: Biquad::lowpass(sample_rate, high_hz, q),
         }
     }
 

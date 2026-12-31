@@ -22,6 +22,8 @@ pub struct VirtualCableStatus {
     pub bundled_installer_available: bool,
     pub recommended_output: Option<String>,
     pub iracing_bound_to_cable: Option<bool>,
+    /// True if `app.ini` has `devSpeakerAPISelect=2` (XAudio2) and `dimensions=3` (Surround)
+    pub iracing_surround_ok: Option<bool>,
 }
 
 /// PowerShell script that configures VB-Audio `CABLE Input` (Render) & `CABLE Output` (Capture)
@@ -156,28 +158,47 @@ pub fn recommend_audio_binding() -> (Option<String>, Option<String>) {
     (best_in, best_out)
 }
 
-/// Check if iRacing's `Documents\iRacing\app.ini` has its speaker output pointed at `CABLE Input`.
-fn check_iracing_app_ini_cable() -> Option<bool> {
+/// Check iRacing's `Documents\iRacing\app.ini` for:
+///   - `devSpeakerName` pointing at `CABLE Input` / `VB-Audio`
+///   - `devSpeakerAPISelect=2` (XAudio2) and `dimensions=3` (Surround)
+fn check_iracing_app_ini_audio() -> (Option<bool>, Option<bool>) {
     #[cfg(target_os = "windows")]
     {
-        let user_profile = std::env::var_os("USERPROFILE")?;
+        let Some(user_profile) = std::env::var_os("USERPROFILE") else {
+            return (None, None);
+        };
         let ini_path = PathBuf::from(user_profile)
             .join("Documents")
             .join("iRacing")
             .join("app.ini");
-        let content = std::fs::read_to_string(&ini_path).ok()?;
-        for line in content.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("devSpeakerName=") {
-                let val = trimmed.trim_start_matches("devSpeakerName=").to_ascii_lowercase();
-                return Some(val.contains("cable input") || val.contains("vb-audio"));
+        let Ok(content) = std::fs::read_to_string(&ini_path) else {
+            return (None, None);
+        };
+        let mut bound_to_cable: Option<bool> = None;
+        let mut api_select: Option<i32> = None;
+        let mut dimensions: Option<i32> = None;
+        for raw_line in content.lines() {
+            let trimmed = raw_line.trim();
+            if let Some(rest) = trimmed.strip_prefix("devSpeakerName=") {
+                let val = rest.split(';').next().unwrap_or(rest).trim().to_ascii_lowercase();
+                bound_to_cable = Some(val.contains("cable input") || val.contains("vb-audio"));
+            } else if let Some(rest) = trimmed.strip_prefix("devSpeakerAPISelect=") {
+                api_select = rest.split(';').next().unwrap_or(rest).trim().parse::<i32>().ok();
+            } else if let Some(rest) = trimmed.strip_prefix("dimensions=") {
+                dimensions = rest.split(';').next().unwrap_or(rest).trim().parse::<i32>().ok();
             }
         }
-        Some(false)
+        let surround_ok = match (api_select, dimensions) {
+            (Some(api), Some(dim)) => Some(api == 2 && dim == 3),
+            (Some(api), None) => Some(api == 2),
+            (None, Some(dim)) => Some(dim == 3),
+            (None, None) => None,
+        };
+        (Some(bound_to_cable.unwrap_or(false)), surround_ok)
     }
     #[cfg(not(target_os = "windows"))]
     {
-        None
+        (None, None)
     }
 }
 
@@ -189,7 +210,7 @@ pub fn detect_virtual_cable(app: &AppHandle) -> VirtualCableStatus {
 
     let bundled = find_bundled_setup(app).is_some();
     let (_, recommended_output) = recommend_audio_binding();
-    let iracing_bound_to_cable = check_iracing_app_ini_cable();
+    let (iracing_bound_to_cable, iracing_surround_ok) = check_iracing_app_ini_audio();
 
     match matched {
         Some(dev) => VirtualCableStatus {
@@ -200,6 +221,7 @@ pub fn detect_virtual_cable(app: &AppHandle) -> VirtualCableStatus {
             bundled_installer_available: bundled,
             recommended_output,
             iracing_bound_to_cable,
+            iracing_surround_ok,
         },
         None => VirtualCableStatus {
             detected: false,
@@ -209,6 +231,7 @@ pub fn detect_virtual_cable(app: &AppHandle) -> VirtualCableStatus {
             bundled_installer_available: bundled,
             recommended_output,
             iracing_bound_to_cable,
+            iracing_surround_ok,
         },
     }
 }

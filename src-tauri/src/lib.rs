@@ -544,12 +544,18 @@ fn spawn_engine_loop(
                 {
                     let (stream_opt, pull) =
                         open_live_audio_capture(init_cfg.input_71_device_name.as_deref(), &shared);
+                    let healthy_71 = stream_opt
+                        .as_ref()
+                        .map(|s| s.device_channels() >= 6)
+                        .unwrap_or(false);
                     _capture_stream = stream_opt;
                     engine.switch_provider_kind(ProviderKind::WindowsLive, pull);
+                    engine.set_audio_71_healthy(healthy_71);
                 }
                 #[cfg(not(target_os = "windows"))]
                 {
                     engine.switch_provider_kind(ProviderKind::WindowsLive, None);
+                    engine.set_audio_71_healthy(false);
                 }
             }
 
@@ -602,8 +608,13 @@ fn spawn_engine_loop(
                                     cfg.input_71_device_name.as_deref(),
                                     &shared,
                                 );
+                                let healthy_71 = stream_opt
+                                    .as_ref()
+                                    .map(|s| s.device_channels() >= 6)
+                                    .unwrap_or(false);
                                 _capture_stream = stream_opt;
                                 engine.switch_provider_kind(ProviderKind::WindowsLive, pull);
+                                engine.set_audio_71_healthy(healthy_71);
                             }
 
                             engine.set_bridge_config(cfg);
@@ -614,8 +625,13 @@ fn spawn_engine_loop(
                                 let pref_in = engine.bridge_config().input_71_device_name.clone();
                                 let (stream_opt, pull) =
                                     open_live_audio_capture(pref_in.as_deref(), &shared);
+                                let healthy_71 = stream_opt
+                                    .as_ref()
+                                    .map(|s| s.device_channels() >= 6)
+                                    .unwrap_or(false);
                                 _capture_stream = stream_opt;
                                 engine.switch_provider_kind(ProviderKind::WindowsLive, pull);
+                                engine.set_audio_71_healthy(healthy_71);
                             } else {
                                 _capture_stream = None;
                                 if let Ok(mut st) = shared.status.lock() {
@@ -626,6 +642,7 @@ fn spawn_engine_loop(
                                     }
                                 }
                                 engine.switch_provider_kind(kind, None);
+                                engine.set_audio_71_healthy(true);
                             }
                         }
                         EngineCommand::SetMockScenario(sc) => {
@@ -674,6 +691,7 @@ fn spawn_engine_loop(
                                 Ok(()) => {
                                     current_provider = ProviderKind::Replay;
                                     _capture_stream = None;
+                                    engine.set_audio_71_healthy(true);
                                     let bname = bundle_dir
                                         .file_name()
                                         .and_then(|s| s.to_str())
